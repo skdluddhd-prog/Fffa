@@ -3,6 +3,7 @@ import type {Request, Response} from 'express';
 import {
   dualAppendTaskLog,
   dualCreateTask,
+  dualDeleteArtifactByKey,
   dualReadArtifacts,
   dualReadTaskLogs,
   dualReadTasks,
@@ -18,6 +19,7 @@ import {
   downloadArtifactObject,
   getStorageStatus,
   listArtifactObjects,
+  sanitizeContentType,
   sanitizeObjectKey,
   uploadArtifactObject,
 } from './storage/objectStorage.ts';
@@ -101,7 +103,7 @@ systemRouter.get('/status', (_req: Request, res: Response) => {
   });
 });
 
-systemRouter.post('/failover/probe', async (_req: Request, res: Response) => {
+systemRouter.post('/failover/probe', requireAuthIfEnrolled, async (_req: Request, res: Response) => {
   try {
     const [edge, backup] = await Promise.all([
       probeExternalEndpoint('cloudflare-edge', process.env.EDGE_CHECK_URL, '/api/edge/health'),
@@ -119,7 +121,7 @@ systemRouter.post('/failover/probe', async (_req: Request, res: Response) => {
   }
 });
 
-systemRouter.post('/db/ping', async (_req: Request, res: Response) => {
+systemRouter.post('/db/ping', requireAuthIfEnrolled, async (_req: Request, res: Response) => {
   try {
     const [dbHealth, storageHealth] = await Promise.all([
       pingDatabases(),
@@ -277,8 +279,12 @@ systemRouter.post('/storage/upload', requireAuthIfEnrolled, async (req: Request,
   }
 
   let buffer: Buffer;
-  if (typeof body.contentBase64 === 'string' && body.contentBase64.length > 0) {
-    buffer = Buffer.from(body.contentBase64, 'base64');
+  if (typeof body.contentBase64 === 'string' && body.contentBase64.trim().length > 0) {
+    const rawB64 = body.contentBase64.trim();
+    const cleanedB64 = rawB64.includes(';base64,')
+      ? rawB64.slice(rawB64.indexOf(';base64,') + ';base64,'.length)
+      : rawB64;
+    buffer = Buffer.from(cleanedB64, 'base64');
   } else if (typeof body.textContent === 'string' && body.textContent.length > 0) {
     buffer = Buffer.from(body.textContent, 'utf-8');
   } else {
@@ -286,10 +292,14 @@ systemRouter.post('/storage/upload', requireAuthIfEnrolled, async (req: Request,
     return;
   }
 
-  const contentType =
-    typeof body.contentType === 'string' && body.contentType.trim()
-      ? body.contentType.trim().slice(0, 120)
-      : 'application/octet-stream';
+  if (buffer.byteLength === 0) {
+    res.status(400).json({error: 'Encoded payload cannot be empty.'});
+    return;
+  }
+
+  const contentType = sanitizeContentType(
+    typeof body.contentType === 'string' ? body.contentType : undefined,
+  );
   const taskId =
     typeof body.taskId === 'string' && body.taskId.trim()
       ? body.taskId.trim().slice(0, 128)
@@ -328,21 +338,23 @@ systemRouter.post('/storage/upload', requireAuthIfEnrolled, async (req: Request,
 
 systemRouter.get('/storage/download', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
-  if (!rawKey) {
-    res.status(400).json({error: 'key query parameter is required.'});
+  const safeKey = sanitizeObjectKey(rawKey);
+  if (!safeKey) {
+    res.status(400).json({error: 'Valid key query parameter is required.'});
     return;
   }
 
   try {
-    const item = await downloadArtifactObject(rawKey);
+    const item = await downloadArtifactObject(safeKey);
     if (!item) {
       res.status(404).json({error: 'Object not found.'});
       return;
     }
 
     const downloadName = item.key.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '_') || 'artifact.bin';
-    res.setHeader('Content-Type', item.contentType || 'application/octet-stream');
+    res.setHeader('Content-Type', sanitizeContentType(item.contentType));
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
     res.send(item.body);
   } catch (err) {
@@ -354,14 +366,19 @@ systemRouter.get('/storage/download', requireAuthIfEnrolled, async (req: Request
 
 systemRouter.delete('/storage/object', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const rawKey = typeof req.query.key === 'string' ? req.query.key : '';
-  if (!rawKey) {
-    res.status(400).json({error: 'key query parameter is required.'});
+  const safeKey = sanitizeObjectKey(rawKey);
+  if (!safeKey) {
+    res.status(400).json({error: 'Valid key query parameter is required.'});
     return;
   }
 
   try {
-    const result = await deleteArtifactObject(rawKey);
-    res.json(result);
+    const result = await deleteArtifactObject(safeKey);
+    const dbSync = await dualDeleteArtifactByKey(safeKey);
+    res.json({
+      ...result,
+      metadataDeleted: dbSync.deleted,
+    });
   } catch (err) {
     res.status(500).json({
       error: err instanceof Error ? err.message : 'Delete failed.',

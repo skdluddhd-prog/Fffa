@@ -4,7 +4,24 @@ import {dualCountAllCredentials} from '../db/dualDb.ts';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
-const revokedTokenIds = new Set<string>();
+const MAX_REVOKED_TOKENS = 2000;
+const revokedTokenIds = new Map<string, number>();
+
+function pruneRevokedTokens(now = Date.now()): void {
+  for (const [jti, exp] of revokedTokenIds.entries()) {
+    if (now >= exp) {
+      revokedTokenIds.delete(jti);
+    }
+  }
+  while (revokedTokenIds.size > MAX_REVOKED_TOKENS) {
+    const oldest = revokedTokenIds.keys().next().value;
+    if (oldest !== undefined) {
+      revokedTokenIds.delete(oldest);
+    } else {
+      break;
+    }
+  }
+}
 
 export interface SessionPayload {
   jti: string;
@@ -72,9 +89,25 @@ export function verifySessionToken(token: string): SessionPayload | null {
     const parsed = JSON.parse(
       Buffer.from(encoded, 'base64url').toString('utf-8'),
     ) as SessionPayload;
-    if (!parsed.jti || !parsed.userId || !parsed.exp) return null;
-    if (Date.now() > parsed.exp) return null;
-    if (revokedTokenIds.has(parsed.jti)) return null;
+    if (
+      typeof parsed.jti !== 'string' ||
+      !parsed.jti ||
+      typeof parsed.userId !== 'string' ||
+      !parsed.userId ||
+      parsed.authMethod !== 'webauthn' ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+    const now = Date.now();
+    if (now > parsed.exp) return null;
+    if (revokedTokenIds.size > 0) {
+      const revokedExp = revokedTokenIds.get(parsed.jti);
+      if (revokedExp !== undefined) return null;
+      if (revokedTokenIds.size > MAX_REVOKED_TOKENS / 2) {
+        pruneRevokedTokens(now);
+      }
+    }
     return parsed;
   } catch {
     return null;
@@ -84,7 +117,9 @@ export function verifySessionToken(token: string): SessionPayload | null {
 export function revokeSessionToken(token: string): void {
   const payload = verifySessionToken(token);
   if (payload) {
-    revokedTokenIds.add(payload.jti);
+    pruneRevokedTokens();
+    revokedTokenIds.set(payload.jti, payload.exp);
+    pruneRevokedTokens();
   }
 }
 
@@ -131,7 +166,16 @@ export async function requireAuthIfEnrolled(
     return;
   }
 
-  const enrolledCount = await dualCountAllCredentials();
+  let enrolledCount = 0;
+  try {
+    enrolledCount = await dualCountAllCredentials();
+  } catch {
+    res.status(503).json({
+      error: 'Authentication verification store is temporarily unavailable.',
+    });
+    return;
+  }
+
   if (enrolledCount > 0) {
     res.status(401).json({
       error: 'Workspace is passkey-protected. Unlock with your Passkey first.',

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import express from 'express';
-import type {Request, Response} from 'express';
+import type {NextFunction, Request, Response} from 'express';
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -24,6 +24,7 @@ import {
   extractBearerToken,
   issueSessionToken,
   requireAuth,
+  requireAuthIfEnrolled,
   revokeSessionToken,
   verifySessionToken,
   type AuthenticatedRequest,
@@ -39,7 +40,43 @@ interface PendingChallenge {
 }
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+const MAX_PENDING_CHALLENGES = 250;
 const pendingChallenges = new Map<string, PendingChallenge>();
+
+const AUTH_RATE_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_RATE_MAX_ATTEMPTS = 30;
+const MAX_RATE_KEYS = 1000;
+const authRateBuckets = new Map<string, {count: number; resetAt: number}>();
+
+function authRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const now = Date.now();
+  const key = req.ip || 'unknown';
+  if (authRateBuckets.size > MAX_RATE_KEYS) {
+    for (const [k, v] of authRateBuckets.entries()) {
+      if (now > v.resetAt) authRateBuckets.delete(k);
+    }
+    if (authRateBuckets.size > MAX_RATE_KEYS) {
+      const oldest = authRateBuckets.keys().next().value;
+      if (oldest) authRateBuckets.delete(oldest);
+    }
+  }
+  const bucket = authRateBuckets.get(key);
+  if (!bucket || now > bucket.resetAt) {
+    authRateBuckets.set(key, {count: 1, resetAt: now + AUTH_RATE_WINDOW_MS});
+    next();
+    return;
+  }
+  if (bucket.count >= AUTH_RATE_MAX_ATTEMPTS) {
+    const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      error: 'Too many authentication attempts. Please wait a few minutes and try again.',
+    });
+    return;
+  }
+  bucket.count += 1;
+  next();
+}
 
 function pruneExpiredChallenges() {
   const now = Date.now();
@@ -48,6 +85,21 @@ function pruneExpiredChallenges() {
       pendingChallenges.delete(key);
     }
   }
+  while (pendingChallenges.size >= MAX_PENDING_CHALLENGES) {
+    const oldest = pendingChallenges.keys().next().value;
+    if (oldest) pendingChallenges.delete(oldest);
+    else break;
+  }
+}
+
+function normalizeHandle(raw: unknown): string {
+  if (typeof raw !== 'string') return 'owner';
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 80);
+  return cleaned || 'owner';
 }
 
 function resolveRpContext(req: Request): {rpID: string; origin: string; rpName: string} {
@@ -56,20 +108,52 @@ function resolveRpContext(req: Request): {rpID: string; origin: string; rpName: 
   const configuredRpId = process.env.WEBAUTHN_RP_ID?.trim();
 
   const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim();
-  const hostHeader = forwardedHost || req.headers.host || 'localhost:3000';
+  const hostHeader = (forwardedHost || req.headers.host || 'localhost:3000').trim();
   const hostname = hostHeader.split(':')[0] || 'localhost';
 
-  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
   const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
-  const proto = forwardedProto || (hostname === 'localhost' || hostname === '127.0.0.1' ? 'http' : 'https');
+  const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1';
+  const proto = forwardedProto || (isLoopback ? 'http' : 'https');
 
-  const origin = configuredOrigin || originHeader || `${proto}://${hostHeader}`;
   let rpID = configuredRpId || hostname;
-  if (!configuredRpId && originHeader) {
+  let origin = `${proto}://${hostHeader}`;
+
+  if (configuredOrigin) {
     try {
-      rpID = new URL(originHeader).hostname;
+      const parsedConfigured = new URL(configuredOrigin);
+      if (parsedConfigured.protocol === 'https:' || (parsedConfigured.protocol === 'http:' && (parsedConfigured.hostname === 'localhost' || parsedConfigured.hostname === '127.0.0.1'))) {
+        origin = parsedConfigured.origin;
+        if (!configuredRpId) {
+          rpID = parsedConfigured.hostname;
+        }
+      }
     } catch {
-      rpID = hostname;
+      // Fall back to derived host origin
+    }
+    return {rpID, origin, rpName};
+  }
+
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  if (originHeader) {
+    try {
+      const parsedOrigin = new URL(originHeader);
+      const originIsLoopback =
+        parsedOrigin.hostname === 'localhost' || parsedOrigin.hostname === '127.0.0.1';
+      const schemeOk =
+        parsedOrigin.protocol === 'https:' ||
+        (parsedOrigin.protocol === 'http:' && originIsLoopback);
+      const hostMatchesServer =
+        parsedOrigin.host.toLowerCase() === hostHeader.toLowerCase() ||
+        parsedOrigin.hostname.toLowerCase() === rpID.toLowerCase();
+
+      if (schemeOk && hostMatchesServer) {
+        origin = parsedOrigin.origin;
+        if (!configuredRpId) {
+          rpID = parsedOrigin.hostname;
+        }
+      }
+    } catch {
+      // Ignore malformed Origin header
     }
   }
 
@@ -81,24 +165,36 @@ export const authRouter = express.Router();
 authRouter.get('/session', async (req: Request, res: Response) => {
   const token = extractBearerToken(req);
   const session = token ? verifySessionToken(token) : null;
-  const enrolledCount = await dualCountAllCredentials();
   const rp = resolveRpContext(req);
 
-  res.json({
-    authenticated: Boolean(session),
-    user: session
-      ? {
-          id: session.userId,
-          username: session.username,
-          displayName: session.displayName,
-          expiresAt: new Date(session.exp).toISOString(),
-        }
-      : null,
-    enrolledPasskeys: enrolledCount,
-    lockedByPasskey: enrolledCount > 0,
-    rpID: rp.rpID,
-    origin: rp.origin,
-  });
+  try {
+    const enrolledCount = await dualCountAllCredentials();
+    res.json({
+      authenticated: Boolean(session),
+      user: session
+        ? {
+            id: session.userId,
+            username: session.username,
+            displayName: session.displayName,
+            expiresAt: new Date(session.exp).toISOString(),
+          }
+        : null,
+      enrolledPasskeys: enrolledCount,
+      lockedByPasskey: enrolledCount > 0,
+      rpID: rp.rpID,
+      origin: rp.origin,
+    });
+  } catch {
+    res.status(503).json({
+      error: 'Authentication store is temporarily unavailable.',
+      authenticated: false,
+      user: null,
+      enrolledPasskeys: 0,
+      lockedByPasskey: true,
+      rpID: rp.rpID,
+      origin: rp.origin,
+    });
+  }
 });
 
 authRouter.get('/check', (req: Request, res: Response) => {
@@ -143,138 +239,148 @@ authRouter.post('/logout', (req: Request, res: Response) => {
   res.json({ok: true});
 });
 
-authRouter.post('/webauthn/register/options', async (req: Request, res: Response) => {
-  const body = req.body as {username?: unknown; displayName?: unknown};
-  const username =
-    typeof body?.username === 'string' && body.username.trim()
-      ? body.username.trim().toLowerCase().slice(0, 80)
-      : 'owner';
-  const displayName =
-    typeof body?.displayName === 'string' && body.displayName.trim()
-      ? body.displayName.trim().slice(0, 80)
-      : 'Workspace Owner';
+authRouter.post(
+  '/webauthn/register/options',
+  authRateLimit,
+  requireAuthIfEnrolled,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as {username?: unknown; displayName?: unknown};
+    const username = req.authSession
+      ? req.authSession.username
+      : normalizeHandle(body?.username);
+    const displayName =
+      typeof body?.displayName === 'string' && body.displayName.trim()
+        ? body.displayName.trim().slice(0, 80)
+        : req.authSession?.displayName || 'Workspace Owner';
 
-  try {
-    pruneExpiredChallenges();
-    const user = await dualGetOrCreateUser(username, displayName);
-    const existingCreds = await dualListCredentialsByUser(user.id);
-    const {rpID, origin, rpName} = resolveRpContext(req);
+    try {
+      pruneExpiredChallenges();
+      const user = await dualGetOrCreateUser(username, displayName);
+      const existingCreds = await dualListCredentialsByUser(user.id);
+      const {rpID, origin, rpName} = resolveRpContext(req);
 
-    const options = await generateRegistrationOptions({
-      rpName,
-      rpID,
-      userName: user.username,
-      userDisplayName: user.display_name,
-      userID: new TextEncoder().encode(user.id),
-      attestationType: 'none',
-      excludeCredentials: existingCreds.map((c) => ({
-        id: c.credential_id,
-        transports: c.transports as AuthenticatorTransport[] | undefined,
-      })),
-      authenticatorSelection: {
-        residentKey: 'preferred',
-        userVerification: 'preferred',
-      },
-    });
+      const options = await generateRegistrationOptions({
+        rpName,
+        rpID,
+        userName: user.username,
+        userDisplayName: user.display_name,
+        userID: new TextEncoder().encode(user.id),
+        attestationType: 'none',
+        excludeCredentials: existingCreds.map((c) => ({
+          id: c.credential_id,
+          transports: c.transports as AuthenticatorTransport[] | undefined,
+        })),
+        authenticatorSelection: {
+          residentKey: 'preferred',
+          userVerification: 'preferred',
+        },
+      });
 
-    const challengeId = crypto.randomUUID();
-    pendingChallenges.set(challengeId, {
-      challenge: options.challenge,
-      userId: user.id,
-      username: user.username,
-      rpID,
-      origin,
-      expiresAt: Date.now() + CHALLENGE_TTL_MS,
-    });
+      const challengeId = crypto.randomUUID();
+      pendingChallenges.set(challengeId, {
+        challenge: options.challenge,
+        userId: user.id,
+        username: user.username,
+        rpID,
+        origin,
+        expiresAt: Date.now() + CHALLENGE_TTL_MS,
+      });
 
-    res.json({challengeId, options, rpID, origin});
-  } catch (err) {
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Failed to generate registration options.',
-    });
-  }
-});
+      res.json({challengeId, options, rpID, origin});
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to generate registration options.',
+      });
+    }
+  },
+);
 
-authRouter.post('/webauthn/register/verify', async (req: Request, res: Response) => {
-  const body = req.body as {
-    challengeId?: unknown;
-    response?: RegistrationResponseJSON;
-  };
+authRouter.post(
+  '/webauthn/register/verify',
+  authRateLimit,
+  requireAuthIfEnrolled,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const body = req.body as {
+      challengeId?: unknown;
+      response?: RegistrationResponseJSON;
+    };
 
-  if (typeof body?.challengeId !== 'string' || !body.response) {
-    res.status(400).json({error: 'challengeId and registration response are required.'});
-    return;
-  }
-
-  const pending = pendingChallenges.get(body.challengeId);
-  pendingChallenges.delete(body.challengeId);
-
-  if (!pending || Date.now() > pending.expiresAt) {
-    res.status(400).json({error: 'Registration challenge expired or invalid.'});
-    return;
-  }
-
-  try {
-    const verification = await verifyRegistrationResponse({
-      response: body.response,
-      expectedChallenge: pending.challenge,
-      expectedOrigin: pending.origin,
-      expectedRPID: pending.rpID,
-      requireUserVerification: false,
-    });
-
-    if (!verification.verified || !verification.registrationInfo) {
-      res.status(400).json({error: 'Passkey verification failed.'});
+    if (typeof body?.challengeId !== 'string' || !body.response) {
+      res.status(400).json({error: 'challengeId and registration response are required.'});
       return;
     }
 
-    const {credential, credentialDeviceType, credentialBackedUp} =
-      verification.registrationInfo;
+    const pending = pendingChallenges.get(body.challengeId);
+    if (!pending || Date.now() > pending.expiresAt) {
+      pendingChallenges.delete(body.challengeId);
+      res.status(400).json({error: 'Registration challenge expired or invalid.'});
+      return;
+    }
+    if (req.authSession && pending.userId !== req.authSession.userId) {
+      res.status(403).json({error: 'Registration challenge does not match the active session owner.'});
+      return;
+    }
+    pendingChallenges.delete(body.challengeId);
 
-    const saved = await dualSaveCredential({
-      user_id: pending.userId,
-      credential_id: credential.id,
-      public_key: Buffer.from(credential.publicKey).toString('base64url'),
-      counter: credential.counter,
-      transports: (credential.transports ?? []) as string[],
-      device_type: credentialDeviceType,
-      backed_up: credentialBackedUp,
-    });
+    try {
+      const verification = await verifyRegistrationResponse({
+        response: body.response,
+        expectedChallenge: pending.challenge,
+        expectedOrigin: pending.origin,
+        expectedRPID: pending.rpID,
+        requireUserVerification: false,
+      });
 
-    const user = await dualGetOrCreateUser(pending.username);
-    const issued = issueSessionToken(user);
+      if (!verification.verified || !verification.registrationInfo) {
+        res.status(400).json({error: 'Passkey verification failed.'});
+        return;
+      }
 
-    res.json({
-      verified: true,
-      token: issued.token,
-      expiresAt: issued.expiresAt,
-      user: {
-        id: user.id,
-        username: user.username,
-        displayName: user.display_name,
-      },
-      credential: {
-        id: saved.credential.id,
-        credentialId: saved.credential.credential_id,
-        deviceType: saved.credential.device_type,
-        backedUp: saved.credential.backed_up,
-        createdAt: saved.credential.created_at,
-      },
-      persistence: saved.meta,
-    });
-  } catch (err) {
-    res.status(400).json({
-      error: err instanceof Error ? err.message : 'Passkey registration verification error.',
-    });
-  }
-});
+      const {credential, credentialDeviceType, credentialBackedUp} =
+        verification.registrationInfo;
 
-authRouter.post('/webauthn/login/options', async (req: Request, res: Response) => {
+      const saved = await dualSaveCredential({
+        user_id: pending.userId,
+        credential_id: credential.id,
+        public_key: Buffer.from(credential.publicKey).toString('base64url'),
+        counter: credential.counter,
+        transports: (credential.transports ?? []) as string[],
+        device_type: credentialDeviceType,
+        backed_up: credentialBackedUp,
+      });
+
+      const user = await dualGetOrCreateUser(pending.username);
+      const issued = issueSessionToken(user);
+
+      res.json({
+        verified: true,
+        token: issued.token,
+        expiresAt: issued.expiresAt,
+        user: {
+          id: user.id,
+          username: user.username,
+          displayName: user.display_name,
+        },
+        credential: {
+          id: saved.credential.id,
+          credentialId: saved.credential.credential_id,
+          deviceType: saved.credential.device_type,
+          backedUp: saved.credential.backed_up,
+          createdAt: saved.credential.created_at,
+        },
+        persistence: saved.meta,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Passkey registration verification error.',
+      });
+    }
+  },
+);
+
+authRouter.post('/webauthn/login/options', authRateLimit, async (req: Request, res: Response) => {
   const body = req.body as {username?: unknown};
-  const username =
-    typeof body?.username === 'string' && body.username.trim()
-      ? body.username.trim().toLowerCase().slice(0, 80)
-      : 'owner';
+  const username = normalizeHandle(body?.username);
 
   try {
     pruneExpiredChallenges();
@@ -315,7 +421,7 @@ authRouter.post('/webauthn/login/options', async (req: Request, res: Response) =
   }
 });
 
-authRouter.post('/webauthn/login/verify', async (req: Request, res: Response) => {
+authRouter.post('/webauthn/login/verify', authRateLimit, async (req: Request, res: Response) => {
   const body = req.body as {
     challengeId?: unknown;
     response?: AuthenticationResponseJSON;
@@ -423,7 +529,8 @@ authRouter.delete(
         res.status(404).json({error: 'Credential not found or not owned by user.'});
         return;
       }
-      res.json({deleted: true});
+      const remainingPasskeys = await dualCountAllCredentials();
+      res.json({deleted: true, remainingPasskeys});
     } catch (err) {
       res.status(500).json({
         error: err instanceof Error ? err.message : 'Failed to delete passkey.',

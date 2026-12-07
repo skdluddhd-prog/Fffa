@@ -4,6 +4,7 @@ import {
   dualAppendTaskLog,
   dualCreateTask,
   dualGetTaskById,
+  dualReadQueuedTasksByRoute,
   dualRecordArtifact,
   dualUpdateTask,
   type DualWriteMeta,
@@ -48,6 +49,7 @@ const MAX_RETRY_ATTEMPTS = 12;
 const MAX_RETRY_QUEUE_SIZE = 50;
 const retryQueue = new Map<string, RetryQueueItem>();
 let retryTimerStarted = false;
+let retryQueueHydrated = false;
 
 const SAFE_SLUG_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -153,6 +155,7 @@ async function triggerGithubWorkflowDispatch(params: {
   try {
     const resp = await fetch(endpoint, {
       method: 'POST',
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
@@ -236,24 +239,34 @@ async function persistLargeResultArtifact(
     return null;
   }
 
-  const key = `artifacts/tasks/${taskId}-output.json`;
-  const uploaded = await uploadArtifactObject({
-    key,
-    data: Buffer.from(serialized, 'utf-8'),
-    contentType: 'application/json',
-  });
+  try {
+    const key = `artifacts/tasks/${taskId}-output.json`;
+    const uploaded = await uploadArtifactObject({
+      key,
+      data: Buffer.from(serialized, 'utf-8'),
+      contentType: 'application/json',
+    });
 
-  await dualRecordArtifact({
-    task_id: taskId,
-    object_key: uploaded.key,
-    file_name: `${taskId}-output.json`,
-    content_type: 'application/json',
-    size_bytes: uploaded.sizeBytes,
-    provider: uploaded.mode,
-    etag: uploaded.etag,
-  });
+    await dualRecordArtifact({
+      task_id: taskId,
+      object_key: uploaded.key,
+      file_name: `${taskId}-output.json`,
+      content_type: 'application/json',
+      size_bytes: uploaded.sizeBytes,
+      provider: uploaded.mode,
+      etag: uploaded.etag,
+    });
 
-  return uploaded.key;
+    return uploaded.key;
+  } catch (err) {
+    await dualAppendTaskLog({
+      task_id: taskId,
+      level: 'warn',
+      message: `Result artifact upload deferred (${err instanceof Error ? err.message : 'storage unavailable'}).`,
+      source_layer: 'object-storage',
+    }).catch(() => {});
+    return null;
+  }
 }
 
 export async function dispatchOrchestratedTask(input: DispatchTaskInput): Promise<{
@@ -269,6 +282,11 @@ export async function dispatchOrchestratedTask(input: DispatchTaskInput): Promis
   };
 }> {
   const classification = classifyTaskRoute(input);
+  const callbackBaseSafe =
+    input.callbackBaseUrl && input.callbackBaseUrl.startsWith('https://')
+      ? input.callbackBaseUrl
+      : undefined;
+
   const {task, meta} = await dualCreateTask({
     title: input.title,
     prompt: input.prompt,
@@ -279,6 +297,7 @@ export async function dispatchOrchestratedTask(input: DispatchTaskInput): Promis
       ...(input.payload ?? {}),
       estimatedDurationMinutes: input.estimatedDurationMinutes ?? null,
       storeArtifact: Boolean(input.storeArtifact),
+      ...(callbackBaseSafe ? {callbackBaseUrl: callbackBaseSafe} : {}),
     },
   });
 
@@ -406,6 +425,7 @@ export async function completeOrchestratedTask(params: {
 }): Promise<OrchestrationTaskRecord | null> {
   const existing = await dualGetTaskById(params.taskId);
   if (!existing.task) return null;
+  retryQueue.delete(params.taskId);
 
   let storageKey = existing.task.storage_key;
   if (params.status === 'completed' && params.result) {
@@ -471,11 +491,45 @@ export async function fallbackBrowserPodTask(params: {
   return updated.task;
 }
 
+export async function hydrateRetryQueueFromDb(): Promise<number> {
+  try {
+    const queuedTasks = await dualReadQueuedTasksByRoute('github-actions', MAX_RETRY_QUEUE_SIZE);
+    let restored = 0;
+    const now = Date.now();
+    for (const task of queuedTasks) {
+      if (retryQueue.has(task.id)) continue;
+      const base =
+        typeof task.payload_json?.callbackBaseUrl === 'string' &&
+        task.payload_json.callbackBaseUrl.startsWith('https://')
+          ? task.payload_json.callbackBaseUrl
+          : undefined;
+      retryQueue.set(task.id, {
+        taskId: task.id,
+        title: task.title,
+        prompt: task.prompt,
+        attempts: 1,
+        lastError: task.error_message || 'Recovered queued task after restart',
+        queuedAt: task.created_at,
+        nextRetryAt: new Date(now).toISOString(),
+        callbackUrl: base ? `${base}/api/orchestrator/tasks/${task.id}/complete` : undefined,
+      });
+      restored += 1;
+    }
+    retryQueueHydrated = true;
+    return restored;
+  } catch {
+    return 0;
+  }
+}
+
 export async function processRetryQueue(forceAll = false): Promise<{
   processed: number;
   succeeded: number;
   remaining: number;
 }> {
+  if (!retryQueueHydrated) {
+    await hydrateRetryQueueFromDb();
+  }
   const now = Date.now();
   let processed = 0;
   let succeeded = 0;
@@ -540,6 +594,7 @@ export async function processRetryQueue(forceAll = false): Promise<{
 export function startOrchestratorRetryScheduler(): void {
   if (retryTimerStarted) return;
   retryTimerStarted = true;
+  void hydrateRetryQueueFromDb();
   const timer = setInterval(() => {
     void processRetryQueue(false);
   }, RETRY_INTERVAL_MS);

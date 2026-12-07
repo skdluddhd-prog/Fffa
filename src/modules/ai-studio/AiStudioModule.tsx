@@ -22,14 +22,19 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
+  Scale,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type {AppModuleProps} from '@/src/core/types';
+import {useAuth} from '@/src/core/authContext';
 import type {
   AiProviderSlot,
   ChatAttachment,
   ChatMessage,
   ChatSession,
   CouncilResultItem,
+  DebateTurnItem,
   EnsembleConfig,
   ExecutionMode,
   FailoverEvent,
@@ -55,6 +60,12 @@ const STARTER_PROMPTS: Array<{title: string; prompt: string; mode: ExecutionMode
     mode: 'king',
   },
   {
+    title: '4-Seat Adversarial Debate',
+    prompt:
+      'Debate edge-first serverless compute vs persistent ARM VMs for a single-owner zero-budget control plane.',
+    mode: 'debate',
+  },
+  {
     title: 'Compare All AIs in Parallel',
     prompt:
       'Compare SQLite vs PostgreSQL vs Firestore for a single-owner personal productivity workspace.',
@@ -68,6 +79,15 @@ const STARTER_PROMPTS: Array<{title: string; prompt: string; mode: ExecutionMode
   },
 ];
 
+interface LiveDebateSeatProgress {
+  seatId: string;
+  roleName: string;
+  participation: string;
+  model: string;
+  round: number;
+  phase: string;
+}
+
 function safeExternalUrl(raw: string): string {
   try {
     const parsed = new URL(raw);
@@ -80,7 +100,27 @@ function safeExternalUrl(raw: string): string {
   }
 }
 
-export function AiStudioModule(_props: AppModuleProps) {
+function stripMarkdownForSpeech(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, ' code block omitted. ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 1200);
+}
+
+function voiceSettingsForPersona(persona?: string): {pitch: number; rate: number} {
+  const lower = (persona ?? '').toLowerCase();
+  if (lower.includes('deep')) return {pitch: 0.85, rate: 0.96};
+  if (lower.includes('sharp') || lower.includes('skeptical')) return {pitch: 1.12, rate: 1.05};
+  if (lower.includes('vigilant')) return {pitch: 1.0, rate: 1.08};
+  return {pitch: 1.0, rate: 1.0};
+}
+
+export function AiStudioModule({onNavigate}: AppModuleProps) {
+  const {authenticated, lockedByPasskey, token, getAuthHeaders} = useAuth();
   const [providers, setProviders] = useState<AiProviderSlot[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
@@ -92,7 +132,7 @@ export function AiStudioModule(_props: AppModuleProps) {
 
   const [sessions, setSessions] = useState<ChatSession[]>(() => loadChatSessions());
   const [activeSessionId, setActiveSessionId] = useState<string>(
-    () => loadChatSessions()[0]?.id ?? '',
+    () => sessions[0]?.id ?? '',
   );
 
   const [showHistory, setShowHistory] = useState(false);
@@ -106,14 +146,61 @@ export function AiStudioModule(_props: AppModuleProps) {
   const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
+  const [expandedDebates, setExpandedDebates] = useState<Record<string, boolean>>({});
+  const [liveDebateSeats, setLiveDebateSeats] = useState<Record<string, LiveDebateSeatProgress[]>>(
+    {},
+  );
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const speechSupported =
+    typeof window !== 'undefined' && typeof window.speechSynthesis !== 'undefined';
+
   const activeSession =
     sessions.find((s) => s.id === activeSessionId) ?? sessions[0] ?? createEmptySession();
+
+  const stopSpeech = () => {
+    if (speechSupported) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore speech cleanup failure
+      }
+    }
+    setSpeakingMessageId(null);
+  };
+
+  const enqueueSpeech = (text: string, persona?: string, messageId?: string) => {
+    if (!speechSupported) return;
+    const clean = stripMarkdownForSpeech(text);
+    if (!clean) return;
+    try {
+      const utterance = new SpeechSynthesisUtterance(clean);
+      const tuning = voiceSettingsForPersona(persona);
+      utterance.pitch = tuning.pitch;
+      utterance.rate = tuning.rate;
+      if (messageId) {
+        utterance.onstart = () => setSpeakingMessageId(messageId);
+        utterance.onend = () =>
+          setSpeakingMessageId((curr) => (curr === messageId ? null : curr));
+        utterance.onerror = () =>
+          setSpeakingMessageId((curr) => (curr === messageId ? null : curr));
+      }
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Ignore browser speech synthesis failures
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
 
   const updateEnsemble = (next: EnsembleConfig) => {
     setEnsembleConfig(next);
@@ -145,9 +232,11 @@ export function AiStudioModule(_props: AppModuleProps) {
       const endpoint = forceRefresh ? '/api/ai/verify' : '/api/ai/providers';
       const resp = await fetch(endpoint, {
         method: forceRefresh ? 'POST' : 'GET',
+        headers: getAuthHeaders(),
       });
       if (!resp.ok) {
-        throw new Error(`Failed to load providers (${resp.status})`);
+        const errJson = (await resp.json().catch(() => ({}))) as {error?: string};
+        throw new Error(errJson.error || `Failed to load providers (${resp.status})`);
       }
       const data = (await resp.json()) as {providers: AiProviderSlot[]};
       const loaded = data.providers ?? [];
@@ -176,7 +265,7 @@ export function AiStudioModule(_props: AppModuleProps) {
 
   useEffect(() => {
     void fetchProviders(false);
-  }, []);
+  }, [authenticated, token]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({behavior: 'smooth'});
@@ -189,9 +278,14 @@ export function AiStudioModule(_props: AppModuleProps) {
   );
 
   const kingSlot = providers.find((p) => p.slotId === ensembleConfig.kingTarget.slotId);
+  const enabledDebateSeats = ensembleConfig.debateConfig.seats.filter((s) => s.enabled);
+  const debateReady = enabledDebateSeats.some((s) =>
+    providers.some((p) => p.slotId === s.slotId && p.verified),
+  );
   const verifiedCount = providers.filter((p) => p.verified).length;
 
   const handleNewChat = () => {
+    stopSpeech();
     const fresh = createEmptySession(
       activeSlot?.slotId ?? 'gemini-default',
       activeSession.model || activeModelInfo?.id || 'gemini-4-hydrogen',
@@ -242,7 +336,6 @@ export function AiStudioModule(_props: AppModuleProps) {
       };
       reader.readAsDataURL(file);
     } else {
-      // Read code/text/document files cleanly as UTF-8 text
       const reader = new FileReader();
       reader.onload = () => {
         const textContent = typeof reader.result === 'string' ? reader.result : '';
@@ -259,12 +352,13 @@ export function AiStudioModule(_props: AppModuleProps) {
   };
 
   const updateAssistantMessage = (
+    targetSessionId: string,
     assistantMessageId: string,
     updater: (msg: ChatMessage) => ChatMessage,
   ) => {
     updateSessions((prev) =>
       prev.map((s) =>
-        s.id === activeSession.id
+        s.id === targetSessionId
           ? {
               ...s,
               messages: s.messages.map((m) =>
@@ -277,13 +371,19 @@ export function AiStudioModule(_props: AppModuleProps) {
   };
 
   const streamExecution = async (
+    targetSession: ChatSession,
     mode: ExecutionMode,
     historyForRequest: ChatMessage[],
     assistantMessageId: string,
   ) => {
+    const targetSessionId = targetSession.id;
     const controller = new AbortController();
     abortRef.current = controller;
     setIsStreaming(true);
+
+    if (mode === 'debate') {
+      setExpandedDebates((prev) => ({...prev, [assistantMessageId]: true}));
+    }
 
     const serializedMessages = historyForRequest.map((m) => {
       const textBody =
@@ -309,7 +409,9 @@ export function AiStudioModule(_props: AppModuleProps) {
         ? '/api/ai/orchestrate'
         : mode === 'council'
           ? '/api/ai/council'
-          : '/api/ai/chat';
+          : mode === 'debate'
+            ? '/api/ai/debate'
+            : '/api/ai/chat';
 
     const requestBody =
       mode === 'king'
@@ -317,9 +419,9 @@ export function AiStudioModule(_props: AppModuleProps) {
             kingTarget: ensembleConfig.kingTarget,
             fallbackTargets: ensembleConfig.fallbackTargets,
             specialists: ensembleConfig.specialists.filter((s) => s.enabled),
-            systemInstruction: activeSession.systemInstruction,
-            thinkingLevel: activeSession.thinkingLevel,
-            enableSearch: activeSession.enableSearch,
+            systemInstruction: targetSession.systemInstruction,
+            thinkingLevel: targetSession.thinkingLevel,
+            enableSearch: targetSession.enableSearch,
             messages: serializedMessages,
           }
         : mode === 'council'
@@ -331,24 +433,36 @@ export function AiStudioModule(_props: AppModuleProps) {
               synthesizeWithKing: ensembleConfig.synthesizeCouncilWithKing,
               kingTarget: ensembleConfig.kingTarget,
               fallbackTargets: ensembleConfig.fallbackTargets,
-              systemInstruction: activeSession.systemInstruction,
-              thinkingLevel: activeSession.thinkingLevel,
-              enableSearch: activeSession.enableSearch,
+              systemInstruction: targetSession.systemInstruction,
+              thinkingLevel: targetSession.thinkingLevel,
+              enableSearch: targetSession.enableSearch,
               messages: serializedMessages,
             }
-          : {
-              slotId: activeSession.slotId,
-              model: activeSession.model,
-              systemInstruction: activeSession.systemInstruction,
-              thinkingLevel: activeSession.thinkingLevel,
-              enableSearch: activeSession.enableSearch,
-              messages: serializedMessages,
-            };
+          : mode === 'debate'
+            ? {
+                debateConfig: ensembleConfig.debateConfig,
+                kingTarget: ensembleConfig.kingTarget,
+                fallbackTargets: ensembleConfig.fallbackTargets,
+                systemInstruction: targetSession.systemInstruction,
+                thinkingLevel: targetSession.thinkingLevel,
+                enableSearch: targetSession.enableSearch,
+                messages: serializedMessages,
+              }
+            : {
+                slotId: targetSession.slotId,
+                model: targetSession.model,
+                systemInstruction: targetSession.systemInstruction,
+                thinkingLevel: targetSession.thinkingLevel,
+                enableSearch: targetSession.enableSearch,
+                messages: serializedMessages,
+              };
+
+    let bufferedVerdictText = '';
 
     try {
       const resp = await fetch(endpoint, {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
         signal: controller.signal,
         body: JSON.stringify(requestBody),
       });
@@ -361,7 +475,7 @@ export function AiStudioModule(_props: AppModuleProps) {
         } catch {
           // Keep status message
         }
-        updateAssistantMessage(assistantMessageId, (m) => ({
+        updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
           ...m,
           text: errMessage,
           isError: true,
@@ -390,6 +504,7 @@ export function AiStudioModule(_props: AppModuleProps) {
               error?: string;
               sources?: GroundingSource[];
               phase?: string;
+              round?: number;
               message?: string;
               fromLabel?: string;
               toLabel?: string;
@@ -397,32 +512,38 @@ export function AiStudioModule(_props: AppModuleProps) {
               slotId?: string;
               model?: string;
               role?: string;
+              roleName?: string;
+              seatId?: string;
+              participation?: string;
               providerName?: string;
               output?: string;
               ok?: boolean;
               usedKing?: {label?: string; model?: string; slotId?: string};
+              usedJudge?: {label?: string; model?: string; slotId?: string};
               failovers?: FailoverEvent[];
               result?: CouncilResultItem;
+              turn?: DebateTurnItem;
             };
 
             if (payload.type === 'delta' && payload.text) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              bufferedVerdictText += payload.text;
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 text: m.text + payload.text,
               }));
             } else if (payload.type === 'sources' && Array.isArray(payload.sources)) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 sources: payload.sources,
               }));
             } else if (payload.type === 'king_status') {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 kingPhase: payload.phase,
                 kingStatusMessage: payload.message,
               }));
             } else if (payload.type === 'failover' && payload.fromLabel && payload.toLabel) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 failovers: [
                   ...(m.failovers ?? []),
@@ -441,12 +562,12 @@ export function AiStudioModule(_props: AppModuleProps) {
                 providerName: payload.providerName ?? payload.slotId,
                 status: 'running',
               };
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 specialistTraces: [...(m.specialistTraces ?? []), item],
               }));
             } else if (payload.type === 'specialist_done' && payload.slotId) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 specialistTraces: (m.specialistTraces ?? []).map((tr) =>
                   tr.slotId === payload.slotId && tr.role === payload.role
@@ -459,7 +580,7 @@ export function AiStudioModule(_props: AppModuleProps) {
                 ),
               }));
             } else if (payload.type === 'king_complete' && payload.usedKing) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 kingPhase: 'complete',
                 modelLabel:
@@ -468,12 +589,95 @@ export function AiStudioModule(_props: AppModuleProps) {
                   m.modelLabel,
               }));
             } else if (payload.type === 'council_result' && payload.result) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 councilResults: [...(m.councilResults ?? []), payload.result!],
               }));
+            } else if (payload.type === 'debate_status') {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                debatePhase: payload.phase,
+                debateStatusMessage: payload.message,
+              }));
+            } else if (payload.type === 'debate_seat_start' && payload.seatId) {
+              const progressItem: LiveDebateSeatProgress = {
+                seatId: payload.seatId,
+                roleName: payload.roleName ?? 'Seat',
+                participation: payload.participation ?? 'active',
+                model: payload.model ?? '',
+                round: payload.round ?? 1,
+                phase: payload.phase ?? 'opening',
+              };
+              setLiveDebateSeats((prev) => ({
+                ...prev,
+                [assistantMessageId]: [
+                  ...(prev[assistantMessageId] ?? []).filter(
+                    (s) =>
+                      !(
+                        s.seatId === progressItem.seatId &&
+                        s.round === progressItem.round &&
+                        s.phase === progressItem.phase
+                      ),
+                  ),
+                  progressItem,
+                ],
+              }));
+            } else if (payload.type === 'debate_seat_turn' && payload.turn) {
+              const turn = payload.turn;
+              setLiveDebateSeats((prev) => ({
+                ...prev,
+                [assistantMessageId]: (prev[assistantMessageId] ?? []).filter(
+                  (s) =>
+                    !(
+                      s.seatId === turn.seatId &&
+                      s.round === turn.round &&
+                      s.phase === turn.phase
+                    ),
+                ),
+              }));
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                debateTurns: [...(m.debateTurns ?? []), turn],
+              }));
+              if (
+                mode === 'debate' &&
+                ensembleConfig.debateConfig.voiceReadoutEnabled &&
+                turn.ok
+              ) {
+                enqueueSpeech(
+                  `${turn.roleName} says: ${turn.output}`,
+                  turn.voicePersona,
+                  assistantMessageId,
+                );
+              }
+            } else if (payload.type === 'debate_complete') {
+              setLiveDebateSeats((prev) => {
+                const next = {...prev};
+                delete next[assistantMessageId];
+                return next;
+              });
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                debatePhase: 'complete',
+                debateStatusMessage: 'Consensus Verdict Delivered',
+                modelLabel:
+                  payload.usedJudge?.label ||
+                  payload.usedJudge?.model ||
+                  m.modelLabel,
+              }));
+              if (
+                mode === 'debate' &&
+                ensembleConfig.debateConfig.voiceReadoutEnabled &&
+                bufferedVerdictText.trim()
+              ) {
+                enqueueSpeech(
+                  `Consensus Judge verdict: ${bufferedVerdictText}`,
+                  'Calm & Decisive',
+                  assistantMessageId,
+                );
+              }
             } else if (payload.type === 'error' && payload.error) {
-              updateAssistantMessage(assistantMessageId, (m) => ({
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 text: payload.error ?? 'Model error',
                 isError: true,
@@ -487,13 +691,19 @@ export function AiStudioModule(_props: AppModuleProps) {
     } catch (err) {
       if ((err as Error).name !== 'AbortError') {
         const msg = err instanceof Error ? err.message : 'Streaming connection interrupted.';
-        updateAssistantMessage(assistantMessageId, (m) => ({
+        updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
           ...m,
           text: msg,
           isError: true,
         }));
       }
     } finally {
+      setLiveDebateSeats((prev) => {
+        if (!(assistantMessageId in prev)) return prev;
+        const next = {...prev};
+        delete next[assistantMessageId];
+        return next;
+      });
       abortRef.current = null;
       setIsStreaming(false);
     }
@@ -522,7 +732,9 @@ export function AiStudioModule(_props: AppModuleProps) {
         ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
         : targetMode === 'council'
           ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
-          : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`;
+          : targetMode === 'debate'
+            ? `Debate Panel (${enabledDebateSeats.length} seats)`
+            : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`;
 
     const assistantMsg: ChatMessage = {
       id: `msg-a-${Date.now() + 1}`,
@@ -533,16 +745,17 @@ export function AiStudioModule(_props: AppModuleProps) {
       modelLabel: assistantLabel,
     };
 
+    const targetSession = activeSession;
     const nextTitle =
-      activeSession.messages.length === 0
+      targetSession.messages.length === 0
         ? text.slice(0, 42) || attachment?.name || 'New Chat'
-        : activeSession.title;
+        : targetSession.title;
 
-    const nextHistory = [...activeSession.messages, userMsg];
+    const nextHistory = [...targetSession.messages, userMsg];
 
     updateSessions((prev) =>
       prev.map((s) =>
-        s.id === activeSession.id
+        s.id === targetSession.id
           ? {
               ...s,
               mode: targetMode,
@@ -557,45 +770,50 @@ export function AiStudioModule(_props: AppModuleProps) {
     if (!overrideText) setPromptInput('');
     setAttachment(null);
 
-    await streamExecution(targetMode, nextHistory, assistantMsg.id);
+    await streamExecution(targetSession, targetMode, nextHistory, assistantMsg.id);
   };
 
   const handleRegenerateLast = async () => {
     if (isStreaming || activeSession.messages.length === 0) return;
-    const lastMsg = activeSession.messages[activeSession.messages.length - 1];
+    stopSpeech();
+    const targetSession = activeSession;
+    const lastMsg = targetSession.messages[targetSession.messages.length - 1];
     const baseHistory =
       lastMsg.role === 'assistant'
-        ? activeSession.messages.slice(0, -1)
-        : activeSession.messages;
+        ? targetSession.messages.slice(0, -1)
+        : targetSession.messages;
     if (baseHistory.length === 0) return;
 
     const assistantMsg: ChatMessage = {
       id: `msg-a-${Date.now()}`,
       role: 'assistant',
       text: '',
-      mode: activeSession.mode,
+      mode: targetSession.mode,
       timestamp: new Date().toISOString(),
       modelLabel:
-        activeSession.mode === 'king'
+        targetSession.mode === 'king'
           ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
-          : activeSession.mode === 'council'
+          : targetSession.mode === 'council'
             ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
-            : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`,
+            : targetSession.mode === 'debate'
+              ? `Debate Panel (${enabledDebateSeats.length} seats)`
+              : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? targetSession.model}`,
     };
 
     updateSessions((prev) =>
       prev.map((s) =>
-        s.id === activeSession.id
+        s.id === targetSession.id
           ? {...s, messages: [...baseHistory, assistantMsg], updatedAt: new Date().toISOString()}
           : s,
       ),
     );
 
-    await streamExecution(activeSession.mode, baseHistory, assistantMsg.id);
+    await streamExecution(targetSession, targetSession.mode, baseHistory, assistantMsg.id);
   };
 
   const handleStopStreaming = () => {
     abortRef.current?.abort();
+    stopSpeech();
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -615,6 +833,16 @@ export function AiStudioModule(_props: AppModuleProps) {
     }
   };
 
+  const handleToggleReadMessage = (id: string, text: string) => {
+    if (!speechSupported) return;
+    if (speakingMessageId === id) {
+      stopSpeech();
+      return;
+    }
+    stopSpeech();
+    enqueueSpeech(text, 'Calm & Decisive', id);
+  };
+
   const availableThinkingOptions: {value: ThinkingPreset; label: string}[] =
     activeSession.model === 'gemini-3.1-flash-lite'
       ? [
@@ -631,7 +859,17 @@ export function AiStudioModule(_props: AppModuleProps) {
   const isGeminiSearchAvailable =
     activeSession.mode === 'king'
       ? ensembleConfig.kingTarget.slotId.startsWith('gemini')
-      : activeSlot?.provider === 'gemini';
+      : activeSession.mode === 'debate'
+        ? enabledDebateSeats.some((s) => s.slotId.startsWith('gemini')) ||
+          ensembleConfig.kingTarget.slotId.startsWith('gemini')
+        : activeSlot?.provider === 'gemini';
+
+  const modalInitialTab =
+    activeSession.mode === 'debate'
+      ? 'debate'
+      : activeSession.mode === 'council'
+        ? 'council'
+        : 'king';
 
   return (
     <div className="flex h-[calc(100vh-8.5rem)] min-h-[600px] flex-col overflow-hidden rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B]">
@@ -656,12 +894,13 @@ export function AiStudioModule(_props: AppModuleProps) {
           <div
             role="group"
             aria-label="Execution mode"
-            className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23]"
+            className="grid w-full grid-cols-2 items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23] sm:inline-flex sm:w-auto sm:flex-wrap"
           >
             {(
               [
                 {id: 'king', label: 'King Mode', icon: Crown},
                 {id: 'council', label: 'Multi-AI', icon: Users},
+                {id: 'debate', label: 'Debate', icon: Scale},
                 {id: 'single', label: 'Single AI', icon: Sparkles},
               ] as const
             ).map((modeOpt) => {
@@ -690,7 +929,13 @@ export function AiStudioModule(_props: AppModuleProps) {
             onClick={() => setEnsembleModalOpen(true)}
             className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0"
           >
-            {(activeSession.mode === 'king' ? kingSlot?.verified : activeSlot?.verified) ? (
+            {(
+              activeSession.mode === 'king'
+                ? kingSlot?.verified
+                : activeSession.mode === 'debate'
+                  ? debateReady
+                  : activeSlot?.verified
+            ) ? (
               <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
             ) : (
               <AlertCircle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
@@ -700,12 +945,25 @@ export function AiStudioModule(_props: AppModuleProps) {
                 ? `King: ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
                 : activeSession.mode === 'council'
                   ? `${ensembleConfig.councilTargets.length} AIs Parallel`
-                  : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`}
+                  : activeSession.mode === 'debate'
+                    ? `${enabledDebateSeats.length} Debate Seats`
+                    : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`}
             </span>
           </button>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {speechSupported && speakingMessageId && (
+            <button
+              type="button"
+              onClick={stopSpeech}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5] whitespace-nowrap shrink-0"
+            >
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Stop Voice</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleNewChat}
@@ -793,7 +1051,7 @@ export function AiStudioModule(_props: AppModuleProps) {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
             {activeSession.messages.length === 0 ? (
-              <div className="mx-auto flex h-full max-w-2xl flex-col justify-center py-6">
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center py-6">
                 <p className="text-xs font-medium text-[#1E40AF] dark:text-[#60A5FA]">
                   Universal Multi-AI Ensemble · {verifiedCount} Verified Provider
                   {verifiedCount === 1 ? '' : 's'}
@@ -802,15 +1060,16 @@ export function AiStudioModule(_props: AppModuleProps) {
                   className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white md:text-3xl"
                   style={{textWrap: 'balance'}}
                 >
-                  Run one model, broadcast to all AIs in parallel, or let your King orchestrate.
+                  Run one model, broadcast to all AIs, debate across seats, or let your King orchestrate.
                 </h2>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
                   Your designated <strong className="font-semibold text-[#111318] dark:text-white">King AI</strong>{' '}
-                  routes sub-tasks to specialist roles and automatically switches to your backup
-                  failover chain if any key hits a limit or goes down.
+                  routes sub-tasks to specialist roles, runs structured multi-round adversarial
+                  debates with Watchdog rule audits, and switches automatically to your failover
+                  chain on quota limits.
                 </p>
 
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {STARTER_PROMPTS.map((item) => (
                     <button
                       key={item.title}
@@ -835,6 +1094,8 @@ export function AiStudioModule(_props: AppModuleProps) {
                   const isLastAssistant =
                     !isUser && idx === activeSession.messages.length - 1;
                   const tracesOpen = expandedTraces[msg.id] ?? false;
+                  const debateOpen = expandedDebates[msg.id] ?? false;
+                  const liveSeatsForMsg = liveDebateSeats[msg.id] ?? [];
 
                   return (
                     <div
@@ -866,6 +1127,26 @@ export function AiStudioModule(_props: AppModuleProps) {
 
                         {!isUser && msg.text && !msg.isError && (
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {speechSupported && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleReadMessage(msg.id, msg.text)}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
+                              >
+                                {speakingMessageId === msg.id ? (
+                                  <>
+                                    <VolumeX className="h-3.5 w-3.5 text-[#B91C1C] dark:text-[#FCA5A5]" />
+                                    <span>Mute</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Volume2 className="h-3.5 w-3.5" />
+                                    <span>Read</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() => void handleCopyMessage(msg.id, msg.text)}
@@ -928,68 +1209,168 @@ export function AiStudioModule(_props: AppModuleProps) {
                       )}
 
                       {/* King Status & Specialist Delegations */}
-                      {!isUser && (msg.kingStatusMessage || (msg.specialistTraces && msg.specialistTraces.length > 0)) && (
-                        <div className="mb-4 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 dark:border-[#232938] dark:bg-[#161A23]">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2 font-medium text-[#111318] dark:text-white">
-                              <Crown className="h-3.5 w-3.5 text-[#1E40AF] dark:text-[#60A5FA]" aria-hidden="true" />
-                              <span>{msg.kingStatusMessage || 'King Orchestrator'}</span>
+                      {!isUser &&
+                        (msg.kingStatusMessage ||
+                          (msg.specialistTraces && msg.specialistTraces.length > 0)) && (
+                          <div className="mb-4 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 dark:border-[#232938] dark:bg-[#161A23]">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 font-medium text-[#111318] dark:text-white">
+                                <Crown
+                                  className="h-3.5 w-3.5 text-[#1E40AF] dark:text-[#60A5FA]"
+                                  aria-hidden="true"
+                                />
+                                <span>{msg.kingStatusMessage || 'King Orchestrator'}</span>
+                              </div>
+
+                              {msg.specialistTraces && msg.specialistTraces.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedTraces((prev) => ({
+                                      ...prev,
+                                      [msg.id]: !tracesOpen,
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E40AF] dark:text-[#60A5FA]"
+                                >
+                                  <span>
+                                    {msg.specialistTraces.length} Specialist
+                                    {msg.specialistTraces.length === 1 ? '' : 's'}
+                                  </span>
+                                  {tracesOpen ? (
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              )}
                             </div>
 
-                            {msg.specialistTraces && msg.specialistTraces.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedTraces((prev) => ({
-                                    ...prev,
-                                    [msg.id]: !tracesOpen,
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E40AF] dark:text-[#60A5FA]"
-                              >
-                                <span>
-                                  {msg.specialistTraces.length} Specialist
-                                  {msg.specialistTraces.length === 1 ? '' : 's'}
-                                </span>
-                                {tracesOpen ? (
-                                  <ChevronUp className="h-3.5 w-3.5" />
-                                ) : (
-                                  <ChevronDown className="h-3.5 w-3.5" />
-                                )}
-                              </button>
+                            {tracesOpen && msg.specialistTraces && (
+                              <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 dark:border-[#232938]">
+                                {msg.specialistTraces.map((tr, tIdx) => (
+                                  <div
+                                    key={`${tr.slotId}-${tIdx}`}
+                                    className="rounded-md border border-[#E4E7EC] bg-white p-3 text-xs dark:border-[#232938] dark:bg-[#0E1117]"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold text-[#111318] dark:text-white">
+                                        {tr.role} · {tr.providerName} ({tr.model})
+                                      </span>
+                                      <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF]">
+                                        {tr.status === 'running'
+                                          ? 'Running...'
+                                          : tr.status === 'done'
+                                            ? 'Completed'
+                                            : 'Failed'}
+                                      </span>
+                                    </div>
+                                    {tr.output && (
+                                      <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[#474D59] dark:text-[#B4BCC8]">
+                                        {tr.output}
+                                      </p>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
                             )}
                           </div>
+                        )}
 
-                          {tracesOpen && msg.specialistTraces && (
-                            <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 dark:border-[#232938]">
-                              {msg.specialistTraces.map((tr, tIdx) => (
-                                <div
-                                  key={`${tr.slotId}-${tIdx}`}
-                                  className="rounded-md border border-[#E4E7EC] bg-white p-3 text-xs dark:border-[#232938] dark:bg-[#0E1117]"
+                      {/* Multi-Seat Adversarial Debate Transcript */}
+                      {!isUser &&
+                        (msg.debateStatusMessage ||
+                          liveSeatsForMsg.length > 0 ||
+                          (msg.debateTurns && msg.debateTurns.length > 0)) && (
+                          <div className="mb-4 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex min-w-0 items-center gap-2 font-medium text-[#111318] dark:text-white">
+                                <Scale
+                                  className="h-3.5 w-3.5 shrink-0 text-[#1E40AF] dark:text-[#60A5FA]"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">
+                                  {msg.debateStatusMessage || 'Multi-Seat Adversarial Debate'}
+                                </span>
+                              </div>
+
+                              {(liveSeatsForMsg.length > 0 ||
+                                (msg.debateTurns && msg.debateTurns.length > 0)) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedDebates((prev) => ({
+                                      ...prev,
+                                      [msg.id]: !debateOpen,
+                                    }))
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E40AF] dark:text-[#60A5FA] whitespace-nowrap shrink-0"
                                 >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold text-[#111318] dark:text-white">
-                                      {tr.role} · {tr.providerName} ({tr.model})
-                                    </span>
-                                    <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF]">
-                                      {tr.status === 'running'
-                                        ? 'Running...'
-                                        : tr.status === 'done'
-                                          ? 'Completed'
-                                          : 'Failed'}
-                                    </span>
-                                  </div>
-                                  {tr.output && (
-                                    <p className="mt-2 line-clamp-6 whitespace-pre-wrap text-[#474D59] dark:text-[#B4BCC8]">
-                                      {tr.output}
-                                    </p>
+                                  <span>
+                                    Transcript ({msg.debateTurns?.length ?? 0} turn
+                                    {(msg.debateTurns?.length ?? 0) === 1 ? '' : 's'})
+                                  </span>
+                                  {debateOpen ? (
+                                    <ChevronUp className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <ChevronDown className="h-3.5 w-3.5" />
                                   )}
-                                </div>
-                              ))}
+                                </button>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      )}
+
+                            {liveSeatsForMsg.length > 0 && (
+                              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-[#E4E7EC] pt-2.5 text-[11px] text-[#525866] dark:border-[#232938] dark:text-[#9CA3AF]">
+                                {liveSeatsForMsg.map((ls) => (
+                                  <span
+                                    key={`${ls.seatId}-${ls.round}-${ls.phase}`}
+                                    className="font-mono"
+                                  >
+                                    Round {ls.round} · {ls.phase} · {ls.roleName} ({ls.model})
+                                    ...
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            {debateOpen && msg.debateTurns && msg.debateTurns.length > 0 && (
+                              <div className="mt-3 divide-y divide-[#E4E7EC] border-t border-[#E4E7EC] pt-1 dark:divide-[#232938] dark:border-[#232938]">
+                                {msg.debateTurns.map((turn, tIdx) => (
+                                  <div
+                                    key={`${turn.seatId}-${turn.round}-${turn.phase}-${tIdx}`}
+                                    className="py-3 first:pt-2 last:pb-1"
+                                  >
+                                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-semibold text-[#111318] dark:text-white">
+                                          {turn.roleName}
+                                        </span>
+                                        <span aria-hidden="true" className="text-[#9CA3AF]">
+                                          ·
+                                        </span>
+                                        <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF]">
+                                          Round {turn.round} · {turn.phase} · {turn.model}
+                                        </span>
+                                      </div>
+                                      <span
+                                        className={`font-mono text-[11px] ${
+                                          turn.ok
+                                            ? 'text-[#15803D] dark:text-[#4ADE80]'
+                                            : 'text-[#B91C1C] dark:text-[#F87171]'
+                                        }`}
+                                      >
+                                        {turn.ok ? 'Submitted' : 'Error'}
+                                      </span>
+                                    </div>
+                                    <div className="max-h-72 overflow-y-auto pr-1 text-[#374151] dark:text-[#D1D5DB]">
+                                      <MessageRenderer content={turn.output} />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                       {/* Parallel Multi-AI Council Results */}
                       {!isUser && msg.councilResults && msg.councilResults.length > 0 && (
@@ -1029,11 +1410,19 @@ export function AiStudioModule(_props: AppModuleProps) {
                               King AI Master Synthesis
                             </p>
                           )}
+                          {(msg.mode === 'debate' ||
+                            (msg.debateTurns && msg.debateTurns.length > 0)) && (
+                            <p className="mb-2 text-xs font-semibold text-[#1E40AF] dark:text-[#60A5FA]">
+                              Consensus Judge Verdict
+                            </p>
+                          )}
                           <MessageRenderer content={msg.text} />
                         </>
                       ) : !msg.councilResults || msg.councilResults.length === 0 ? (
                         <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF]">
-                          {msg.kingStatusMessage || 'Generating response...'}
+                          {msg.debateStatusMessage ||
+                            msg.kingStatusMessage ||
+                            'Generating response...'}
                         </p>
                       ) : null}
 
@@ -1086,7 +1475,7 @@ export function AiStudioModule(_props: AppModuleProps) {
                 </div>
               )}
 
-              <div className="flex items-end gap-2 rounded-xl border border-[#D5DBE5] bg-white p-2.5 focus-within:border-[#1E40AF] dark:border-[#232938] dark:bg-[#11141B] dark:focus-within:border-[#60A5FA]">
+              <div className="flex flex-col gap-2 rounded-xl border border-[#D5DBE5] bg-white p-2.5 focus-within:border-[#1E40AF] dark:border-[#232938] dark:bg-[#11141B] dark:focus-within:border-[#60A5FA] sm:flex-row sm:items-end">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1094,35 +1483,6 @@ export function AiStudioModule(_props: AppModuleProps) {
                   onChange={handleFileChange}
                   className="hidden"
                 />
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  aria-label="Attach image or code/text file"
-                  title="Attach image or code/text file"
-                  className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#525866] transition-colors hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
-                >
-                  <Paperclip className="h-4 w-4" />
-                </button>
-
-                {isGeminiSearchAvailable && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateActiveSession({enableSearch: !activeSession.enableSearch})
-                    }
-                    aria-pressed={activeSession.enableSearch}
-                    title="Toggle Google Search Grounding"
-                    className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                      activeSession.enableSearch
-                        ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#1E40AF] dark:border-[#60A5FA] dark:bg-[#1E40AF]/25 dark:text-[#60A5FA]'
-                        : 'border-transparent text-[#525866] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]'
-                    }`}
-                  >
-                    <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Search</span>
-                  </button>
-                )}
 
                 <textarea
                   rows={2}
@@ -1134,31 +1494,68 @@ export function AiStudioModule(_props: AppModuleProps) {
                       ? 'Give a goal to your King AI orchestrator...'
                       : activeSession.mode === 'council'
                         ? `Send prompt to ${ensembleConfig.councilTargets.length} AIs simultaneously...`
-                        : 'Ask anything, paste code, or attach an image/file...'
+                        : activeSession.mode === 'debate'
+                          ? `Present a proposal or dilemma for the ${enabledDebateSeats.length}-seat AI debate...`
+                          : 'Ask anything, paste code, or attach an image/file...'
                   }
-                  className="max-h-40 min-h-[42px] flex-1 resize-none bg-transparent py-2 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white"
+                  className="order-1 max-h-40 min-h-[48px] w-full resize-none bg-transparent px-1.5 py-1.5 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white sm:order-2 sm:min-h-[42px] sm:flex-1 sm:px-0 sm:py-2"
                 />
 
-                {isStreaming ? (
-                  <button
-                    type="button"
-                    onClick={handleStopStreaming}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#111318] px-4 text-xs font-medium text-white hover:bg-[#374151] dark:bg-white dark:text-[#111318] whitespace-nowrap shrink-0"
-                  >
-                    <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Stop</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!promptInput.trim() && !attachment}
-                    onClick={() => void handleSend()}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#1E40AF] px-4 text-xs font-medium text-white transition-colors hover:bg-[#1E3A8A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
-                  >
-                    <span>Send</span>
-                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                )}
+                <div className="order-2 flex items-center justify-between gap-2 sm:contents">
+                  <div className="flex items-center gap-1 sm:order-1">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      aria-label="Attach image or code/text file"
+                      title="Attach image or code/text file"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#525866] transition-colors hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </button>
+
+                    {isGeminiSearchAvailable && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateActiveSession({enableSearch: !activeSession.enableSearch})
+                        }
+                        aria-pressed={activeSession.enableSearch}
+                        title="Toggle Google Search Grounding"
+                        className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          activeSession.enableSearch
+                            ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#1E40AF] dark:border-[#60A5FA] dark:bg-[#1E40AF]/25 dark:text-[#60A5FA]'
+                            : 'border-transparent text-[#525866] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]'
+                        }`}
+                      >
+                        <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Search</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="sm:order-3">
+                    {isStreaming ? (
+                      <button
+                        type="button"
+                        onClick={handleStopStreaming}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#111318] px-4 text-xs font-medium text-white hover:bg-[#374151] dark:bg-white dark:text-[#111318] whitespace-nowrap shrink-0"
+                      >
+                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Stop</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!promptInput.trim() && !attachment}
+                        onClick={() => void handleSend()}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#1E40AF] px-4 text-xs font-medium text-white transition-colors hover:bg-[#1E3A8A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+                      >
+                        <span>Send</span>
+                        <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -1188,7 +1585,7 @@ export function AiStudioModule(_props: AppModuleProps) {
               <p className="mt-0.5 font-mono text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
                 {ensembleConfig.fallbackTargets.length} failover ·{' '}
                 {ensembleConfig.specialists.filter((s) => s.enabled).length} specialists ·{' '}
-                {ensembleConfig.councilTargets.length} parallel
+                {enabledDebateSeats.length} debate seats
               </p>
             </div>
 
@@ -1225,8 +1622,17 @@ export function AiStudioModule(_props: AppModuleProps) {
             </div>
 
             {providersError && (
-              <div className="mt-3 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5]">
-                {providersError}
+              <div className="mt-3 space-y-2 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5]">
+                <p>{providersError}</p>
+                {lockedByPasskey && !authenticated && onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('security')}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[#111318] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1E40AF] dark:bg-[#1E40AF] dark:hover:bg-[#2563EB]"
+                  >
+                    Unlock with Passkey
+                  </button>
+                )}
               </div>
             )}
 
@@ -1430,6 +1836,7 @@ export function AiStudioModule(_props: AppModuleProps) {
         onRefreshProviders={() => void fetchProviders(true)}
         config={ensembleConfig}
         onChangeConfig={updateEnsemble}
+        initialTab={modalInitialTab}
       />
     </div>
   );

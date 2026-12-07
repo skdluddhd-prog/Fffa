@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import express from 'express';
 import type {NextFunction, Request, Response} from 'express';
-import {isRealSecret} from '../aiProviders.ts';
+import {isRealSecret, validateSafeBaseUrl} from '../aiProviders.ts';
 import {requireAuthIfEnrolled} from '../auth/authSession.ts';
 import {dualReadTasks, type TaskRouteTarget} from '../db/dualDb.ts';
 import {
@@ -101,10 +101,11 @@ orchestratorRouter.post(
     const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)
       ?.split(',')[0]
       ?.trim();
-    const callbackBaseUrl =
+    const rawCandidateBase =
       host && (forwardedProto === 'https' || req.protocol === 'https')
         ? `https://${host}`
         : undefined;
+    const callbackBaseUrl = rawCandidateBase ? validateSafeBaseUrl(rawCandidateBase) ?? undefined : undefined;
 
     try {
       const outcome = await dispatchOrchestratedTask({

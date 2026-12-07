@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {Fragment, useState, type ReactNode} from 'react';
 import {Check, Copy} from 'lucide-react';
 
 interface CodeBlockProps {
@@ -50,6 +50,109 @@ function CodeBlock({language, code}: CodeBlockProps) {
   );
 }
 
+function renderInlineFormatting(text: string): ReactNode[] {
+  // Tokenize `inline code` and **bold** safely without any raw HTML injection
+  const tokens = text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith('`') && token.endsWith('`') && token.length >= 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded border border-[#E4E7EC] bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[12px] text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#E5E7EB]"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    if (token.startsWith('**') && token.endsWith('**') && token.length >= 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#111318] dark:text-white">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <Fragment key={idx}>{token}</Fragment>;
+  });
+}
+
+function renderBlock(paragraph: string, keyPrefix: string): ReactNode {
+  const trimmed = paragraph.trim();
+  if (!trimmed) return null;
+
+  if (/^---+$/.test(trimmed)) {
+    return <hr key={keyPrefix} className="my-3 border-[#E4E7EC] dark:border-[#232938]" />;
+  }
+
+  const lines = trimmed.split('\n');
+
+  // Single-line Markdown heading
+  if (lines.length === 1) {
+    if (trimmed.startsWith('### ')) {
+      return (
+        <h4
+          key={keyPrefix}
+          className="pt-1 font-display text-sm font-semibold text-[#111318] dark:text-white"
+        >
+          {renderInlineFormatting(trimmed.slice(4))}
+        </h4>
+      );
+    }
+    if (trimmed.startsWith('## ')) {
+      return (
+        <h3
+          key={keyPrefix}
+          className="pt-1 font-display text-base font-semibold text-[#111318] dark:text-white"
+        >
+          {renderInlineFormatting(trimmed.slice(3))}
+        </h3>
+      );
+    }
+    if (trimmed.startsWith('# ')) {
+      return (
+        <h2
+          key={keyPrefix}
+          className="pt-1 font-display text-lg font-semibold text-[#111318] dark:text-white"
+        >
+          {renderInlineFormatting(trimmed.slice(2))}
+        </h2>
+      );
+    }
+  }
+
+  // Unordered bullet list
+  if (lines.every((l) => /^\s*[-*]\s+/.test(l))) {
+    return (
+      <ul key={keyPrefix} className="list-disc space-y-1.5 pl-5">
+        {lines.map((line, lIndex) => (
+          <li key={lIndex}>{renderInlineFormatting(line.replace(/^\s*[-*]\s+/, ''))}</li>
+        ))}
+      </ul>
+    );
+  }
+
+  // Ordered list
+  if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) {
+    return (
+      <ol key={keyPrefix} className="list-decimal space-y-1.5 pl-5">
+        {lines.map((line, lIndex) => (
+          <li key={lIndex}>{renderInlineFormatting(line.replace(/^\s*\d+\.\s+/, ''))}</li>
+        ))}
+      </ol>
+    );
+  }
+
+  return (
+    <p key={keyPrefix} className="whitespace-pre-wrap">
+      {lines.map((line, idx) => (
+        <Fragment key={idx}>
+          {idx > 0 && <br />}
+          {renderInlineFormatting(line)}
+        </Fragment>
+      ))}
+    </p>
+  );
+}
+
 export function MessageRenderer({content}: {content: string}) {
   if (!content) return null;
 
@@ -68,28 +171,9 @@ export function MessageRenderer({content}: {content: string}) {
         }
 
         const paragraphs = segment.split(/\n{2,}/).filter((p) => p.trim().length > 0);
-        return paragraphs.map((paragraph, pIndex) => {
-          const lines = paragraph.split('\n');
-          const isList = lines.every(
-            (l) => l.trim().startsWith('- ') || l.trim().startsWith('* '),
-          );
-
-          if (isList) {
-            return (
-              <ul key={`${index}-${pIndex}`} className="list-disc space-y-1 pl-5">
-                {lines.map((line, lIndex) => (
-                  <li key={lIndex}>{line.trim().slice(2)}</li>
-                ))}
-              </ul>
-            );
-          }
-
-          return (
-            <p key={`${index}-${pIndex}`} className="whitespace-pre-wrap">
-              {paragraph}
-            </p>
-          );
-        });
+        return paragraphs.map((paragraph, pIndex) =>
+          renderBlock(paragraph, `${index}-${pIndex}`),
+        );
       })}
     </div>
   );

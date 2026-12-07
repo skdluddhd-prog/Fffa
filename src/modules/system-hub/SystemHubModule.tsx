@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import type {AppModuleProps} from '@/src/core/types';
 import {useAuth} from '@/src/core/authContext';
-import {executeInBrowserPod} from './browserPodRunner';
+import {executeInBrowserPod, inspectBrowserPodRuntime} from './browserPodRunner';
 
 interface SystemStatusPayload {
   db: {
@@ -220,8 +220,8 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
   const [podRunning, setPodRunning] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const isCrossOriginIsolated =
-    typeof window !== 'undefined' && Boolean(window.crossOriginIsolated);
+  const podRuntime = inspectBrowserPodRuntime();
+  const isCrossOriginIsolated = podRuntime.readyForMicroVm;
 
   const refreshAll = useCallback(async () => {
     try {
@@ -279,9 +279,10 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
     setBannerError(null);
     setBannerInfo(null);
     try {
+      const authHeaders = getAuthHeaders();
       const [dbResp, failoverResp] = await Promise.all([
-        fetch('/api/system/db/ping', {method: 'POST'}),
-        fetch('/api/system/failover/probe', {method: 'POST'}),
+        fetch('/api/system/db/ping', {method: 'POST', headers: authHeaders}),
+        fetch('/api/system/failover/probe', {method: 'POST', headers: authHeaders}),
       ]);
       const dbData = (await dbResp.json()) as PingSummary & {error?: string};
       if (!dbResp.ok) throw new Error(dbData.error || 'Ping failed');
@@ -563,7 +564,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
       const t1 = performance.now();
       const [sysResp, pingResp] = await Promise.all([
         fetch('/api/system/status'),
-        fetch('/api/system/db/ping', {method: 'POST'}),
+        fetch('/api/system/db/ping', {method: 'POST', headers: authHeaders}),
       ]);
       const pingJson = (await pingResp.json()) as PingSummary;
       setPingResult(pingJson);
@@ -602,7 +603,10 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
 
       // 3. Failover Probe
       const t3 = performance.now();
-      const failResp = await fetch('/api/system/failover/probe', {method: 'POST'});
+      const failResp = await fetch('/api/system/failover/probe', {
+        method: 'POST',
+        headers: authHeaders,
+      });
       const failJson = (await failResp.json()) as {
         edge?: PingSummary['edge'];
         backup?: PingSummary['backup'];
@@ -882,7 +886,9 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
               />
             </div>
             <p className="mt-1.5 font-mono text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
-              {isCrossOriginIsolated ? 'COOP/COEP active' : 'Embedded iframe mode'}
+              {isCrossOriginIsolated
+                ? `COOP/COEP · ${podRuntime.hasEdgeApiKey ? 'Edge' : 'Fetch'} net`
+                : 'Embedded / Worker mode'}
             </p>
           </div>
         </div>
@@ -1147,13 +1153,27 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                 podLogs.map((line, idx) => <p key={idx}>{line}</p>)
               )}
             </div>
+            <div className="mt-3 flex items-center justify-between border-t border-[#1E2330] pt-2 text-[11px] text-[#6B7280]">
+              <span className="font-mono">
+                SDK v{podRuntime.runtimeVersion} ·{' '}
+                {podRuntime.hasEdgeApiKey ? 'Edge Network' : 'Fetch Network'}
+              </span>
+              <a
+                href="https://browserpod.io"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#9CA3AF] underline-offset-2 hover:text-white hover:underline"
+              >
+                Powered by BrowserPod
+              </a>
+            </div>
           </section>
         </div>
 
         {/* Right Column: Dual-DB Task Ledger, S3 Storage, Retry Queue */}
         <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] pb-3.5 dark:border-[#1E2330]">
-            <div className="flex items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23]">
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23]">
               {(
                 [
                   {id: 'tasks', label: `Tasks (${tasks.length})`},

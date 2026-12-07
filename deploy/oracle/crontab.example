@@ -1,11 +1,11 @@
 # Kestrel Oracle VM Crontab Schedule
-# Install with: crontab deploy/oracle/crontab.example
+# Install with: crontab /opt/kestrel/deploy/oracle/crontab.example
 
 # 1. Keep Render Free-Tier Backup API warm (ping every 10 minutes to prevent 15-min sleep)
-*/10 * * * * curl -fsS --max-time 10 "${RENDER_BACKUP_HEALTH_URL}" >/dev/null 2>&1
+*/10 * * * * . /opt/kestrel/.env 2>/dev/null; [ -n "${BACKUP_API_URL:-}" ] && curl -fsS --max-time 10 "${BACKUP_API_URL%/}/health" >/dev/null 2>&1
 
 # 2. Prevent Supabase 7-day inactivity pausing (weekly SELECT 1 heartbeat every Sunday 03:00 UTC)
-0 3 * * 0 psql "${SUPABASE_DATABASE_URL}" -c "SELECT 1;" >/dev/null 2>&1
+0 3 * * 0 . /opt/kestrel/.env 2>/dev/null; [ -n "${SUPABASE_DATABASE_URL:-}" ] && psql "${SUPABASE_DATABASE_URL}" -c "SELECT 1;" >/dev/null 2>&1
 
 # 3. Health-check failover & clone controller (implemented in deploy/oracle/auto_clone.sh)
-*/5 * * * * /opt/kestrel/deploy/oracle/auto_clone.sh >> /var/log/kestrel-autoclone.log 2>&1
+*/5 * * * * /opt/kestrel/deploy/oracle/auto_clone.sh >> /tmp/kestrel-autoclone.log 2>&1

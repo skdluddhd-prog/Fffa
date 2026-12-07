@@ -80,15 +80,36 @@ function createOciS3Client(): {client: S3Client; bucket: string} | null {
   return {client, bucket: cfg.bucket};
 }
 
+export function sanitizeContentType(raw: string | undefined): string {
+  const cleaned = (raw ?? '')
+    .replace(/[\r\n\0]/g, '')
+    .trim()
+    .slice(0, 120);
+  return cleaned || 'application/octet-stream';
+}
+
 export function sanitizeObjectKey(rawKey: string): string | null {
-  const trimmed = rawKey.trim().replace(/^\/+/, '');
+  const trimmed = rawKey.trim().replace(/^\/+/, '').replace(/\/{2,}/g, '/');
   if (!trimmed || trimmed.length > 240) return null;
   if (trimmed.includes('..') || trimmed.includes('\\') || trimmed.includes('\0')) {
     return null;
   }
   const safe = trimmed.replace(/[^a-zA-Z0-9._/-]/g, '_');
   if (!safe || safe.startsWith('/')) return null;
+  const segments = safe.split('/');
+  if (segments.some((seg) => !seg || seg === '.' || seg === '..')) {
+    return null;
+  }
   return safe;
+}
+
+function sanitizePrefix(rawPrefix: string): string {
+  const trimmed = rawPrefix.trim().replace(/^\/+/, '').replace(/\/{2,}/g, '/');
+  if (!trimmed) return '';
+  const hasTrailingSlash = trimmed.endsWith('/');
+  const core = sanitizeObjectKey(trimmed.replace(/\/+$/, ''));
+  if (!core) return '';
+  return hasTrailingSlash ? `${core}/` : core;
 }
 
 export function getStorageStatus(): StorageConfigStatus {
@@ -166,6 +187,8 @@ export async function uploadArtifactObject(params: {
     throw new Error(`Object size must be between 1 byte and ${MAX_UPLOAD_BYTES} bytes.`);
   }
 
+  const safeContentType = sanitizeContentType(params.contentType);
+
   const s3 = createOciS3Client();
   if (s3) {
     const out = await s3.client.send(
@@ -173,7 +196,7 @@ export async function uploadArtifactObject(params: {
         Bucket: s3.bucket,
         Key: safeKey,
         Body: params.data,
-        ContentType: params.contentType || 'application/octet-stream',
+        ContentType: safeContentType,
       }),
     );
     return {
@@ -193,7 +216,7 @@ export async function uploadArtifactObject(params: {
   memoryObjectStore.set(safeKey, {
     key: safeKey,
     body: params.data,
-    contentType: params.contentType || 'application/octet-stream',
+    contentType: safeContentType,
     etag,
     lastModified: new Date().toISOString(),
   });
@@ -210,7 +233,7 @@ export async function listArtifactObjects(prefix = ''): Promise<{
   objects: StoredObjectSummary[];
   mode: StorageMode;
 }> {
-  const safePrefix = prefix ? sanitizeObjectKey(prefix) ?? '' : '';
+  const safePrefix = prefix ? sanitizePrefix(prefix) : '';
   const s3 = createOciS3Client();
 
   if (s3) {
@@ -274,8 +297,17 @@ export async function downloadArtifactObject(rawKey: string): Promise<{
         contentType: out.ContentType || 'application/octet-stream',
         mode: 'oracle-s3',
       };
-    } catch {
-      return null;
+    } catch (err: unknown) {
+      const s3Err = err as {name?: string; Code?: string; $metadata?: {httpStatusCode?: number}};
+      if (
+        s3Err?.name === 'NoSuchKey' ||
+        s3Err?.Code === 'NoSuchKey' ||
+        s3Err?.name === 'NotFound' ||
+        s3Err?.$metadata?.httpStatusCode === 404
+      ) {
+        return null;
+      }
+      throw err;
     }
   }
 

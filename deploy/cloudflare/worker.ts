@@ -16,6 +16,8 @@ interface TokenPayload {
   userId: string;
   username: string;
   displayName: string;
+  authMethod: 'webauthn';
+  iat?: number;
   exp: number;
 }
 
@@ -66,7 +68,15 @@ async function verifyBearerEdge(token: string, secret: string): Promise<TokenPay
   try {
     const jsonBytes = base64UrlToUint8Array(encoded);
     const payload = JSON.parse(new TextDecoder().decode(jsonBytes)) as TokenPayload;
-    if (!payload.userId || !payload.exp || Date.now() > payload.exp) {
+    if (
+      typeof payload.jti !== 'string' ||
+      !payload.jti ||
+      typeof payload.userId !== 'string' ||
+      !payload.userId ||
+      payload.authMethod !== 'webauthn' ||
+      typeof payload.exp !== 'number' ||
+      Date.now() > payload.exp
+    ) {
       return null;
     }
     return payload;
@@ -77,16 +87,41 @@ async function verifyBearerEdge(token: string, secret: string): Promise<TokenPay
 
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('Origin') || '';
-  const allowed = env.ALLOWED_ORIGIN?.trim();
+  const allowed = env.ALLOWED_ORIGIN?.trim().replace(/\/+$/, '');
   if (allowed && origin === allowed) {
     return {
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Orchestrator-Token',
       Vary: 'Origin',
     };
   }
   return {};
+}
+
+function withEdgeHeaders(upstream: Response, extraHeaders: Record<string, string>, layer: string): Response {
+  const merged = new Headers(upstream.headers);
+  for (const [k, v] of Object.entries(extraHeaders)) {
+    merged.set(k, v);
+  }
+  merged.set('X-Kestrel-Edge-Layer', layer);
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: merged,
+  });
+}
+
+function isSafeHttpsOrigin(raw?: string): string | null {
+  const trimmed = raw?.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
 }
 
 export default {
@@ -158,30 +193,33 @@ export default {
     }
 
     // Failover proxy: Primary (Oracle VM) -> Backup (Render Read-Only API)
-    const primary = env.PRIMARY_API_ORIGIN?.trim().replace(/\/+$/, '');
-    const backup = env.BACKUP_API_ORIGIN?.trim().replace(/\/+$/, '');
+    const primary = isSafeHttpsOrigin(env.PRIMARY_API_ORIGIN);
+    const backup = isSafeHttpsOrigin(env.BACKUP_API_ORIGIN);
 
-    if (primary && primary.startsWith('https://')) {
+    if (primary) {
       try {
         const upstream = await fetch(`${primary}${url.pathname}${url.search}`, {
           method: request.method,
           headers: request.headers,
           body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+          signal: AbortSignal.timeout(8000),
         });
         if (upstream.status < 502) {
-          return upstream;
+          return withEdgeHeaders(upstream, headers, 'primary-origin');
         }
       } catch {
         // Fall through to Render Backup API
       }
     }
 
-    if (backup && backup.startsWith('https://') && request.method === 'GET') {
+    if (backup && (request.method === 'GET' || request.method === 'HEAD')) {
       try {
-        return await fetch(`${backup}${url.pathname}${url.search}`, {
-          method: 'GET',
+        const backupResp = await fetch(`${backup}${url.pathname}${url.search}`, {
+          method: request.method,
           headers: request.headers,
+          signal: AbortSignal.timeout(8000),
         });
+        return withEdgeHeaders(backupResp, headers, 'render-backup');
       } catch {
         // Fall through to 503
       }

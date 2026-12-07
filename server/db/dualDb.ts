@@ -87,14 +87,28 @@ export interface DbPingResult {
 }
 
 // Ephemeral in-memory mirror used ONLY when external DB secrets are not configured yet
+const MAX_MEMORY_RECORDS = 250;
+const MAX_LOGS_PER_TASK = 200;
 const memoryUsers = new Map<string, AppUserRecord>();
 const memoryCredentials = new Map<string, WebAuthnCredentialRecord>();
 const memoryTasks = new Map<string, OrchestrationTaskRecord>();
 const memoryLogs = new Map<string, TaskLogRecord[]>();
 const memoryArtifacts = new Map<string, StorageArtifactRecord>();
 
-function getNeonClient() {
-  const url = process.env.NEON_DATABASE_URL?.trim();
+function setBounded<K, V>(map: Map<K, V>, key: K, value: V, max = MAX_MEMORY_RECORDS): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) {
+      map.delete(oldest);
+    }
+  }
+  map.set(key, value);
+}
+
+function getPostgresClient(rawUrl: string | undefined) {
+  const url = rawUrl?.trim();
   if (!isRealSecret(url)) return null;
   try {
     const parsed = new URL(url);
@@ -105,6 +119,14 @@ function getNeonClient() {
   } catch {
     return null;
   }
+}
+
+function getNeonClient() {
+  return getPostgresClient(process.env.NEON_DATABASE_URL);
+}
+
+function getSupabaseSqlClient() {
+  return getPostgresClient(process.env.SUPABASE_DATABASE_URL);
 }
 
 function getSupabaseClient(): SupabaseClient | null {
@@ -118,10 +140,87 @@ function getSupabaseClient(): SupabaseClient | null {
   });
 }
 
+function toIsoString(val: unknown): string {
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val === 'string' && val.trim()) return val;
+  return new Date().toISOString();
+}
+
+function normalizeTaskRow(row: Record<string, unknown>): OrchestrationTaskRecord {
+  return {
+    id: String(row.id),
+    title: String(row.title ?? ''),
+    prompt: String(row.prompt ?? ''),
+    route_target: row.route_target as TaskRouteTarget,
+    status: row.status as TaskStatus,
+    priority: String(row.priority ?? 'normal'),
+    payload_json:
+      row.payload_json && typeof row.payload_json === 'object' && !Array.isArray(row.payload_json)
+        ? (row.payload_json as Record<string, unknown>)
+        : {},
+    result_json:
+      row.result_json && typeof row.result_json === 'object' && !Array.isArray(row.result_json)
+        ? (row.result_json as Record<string, unknown>)
+        : null,
+    storage_key: row.storage_key ? String(row.storage_key) : null,
+    error_message: row.error_message ? String(row.error_message) : null,
+    created_at: toIsoString(row.created_at),
+    updated_at: toIsoString(row.updated_at),
+  };
+}
+
+function normalizeTaskLogRow(row: Record<string, unknown>): TaskLogRecord {
+  return {
+    id: String(row.id),
+    task_id: String(row.task_id),
+    level: row.level as LogLevel,
+    message: String(row.message ?? ''),
+    source_layer: String(row.source_layer ?? ''),
+    created_at: toIsoString(row.created_at),
+  };
+}
+
+function normalizeArtifactRow(row: Record<string, unknown>): StorageArtifactRecord {
+  return {
+    id: String(row.id),
+    task_id: row.task_id ? String(row.task_id) : null,
+    object_key: String(row.object_key),
+    file_name: String(row.file_name ?? ''),
+    content_type: String(row.content_type ?? 'application/octet-stream'),
+    size_bytes: Number(row.size_bytes ?? 0),
+    provider: String(row.provider ?? 'oracle-s3'),
+    etag: row.etag ? String(row.etag) : null,
+    created_at: toIsoString(row.created_at),
+  };
+}
+
+function normalizeUserRow(row: Record<string, unknown>): AppUserRecord {
+  return {
+    id: String(row.id),
+    username: String(row.username),
+    display_name: String(row.display_name ?? row.username ?? ''),
+    created_at: toIsoString(row.created_at),
+  };
+}
+
+function normalizeCredentialRow(row: Record<string, unknown>): WebAuthnCredentialRecord {
+  return {
+    id: String(row.id),
+    user_id: String(row.user_id),
+    credential_id: String(row.credential_id),
+    public_key: String(row.public_key),
+    counter: Number(row.counter ?? 0),
+    transports: Array.isArray(row.transports) ? (row.transports as string[]) : [],
+    device_type: row.device_type ? String(row.device_type) : null,
+    backed_up: Boolean(row.backed_up),
+    created_at: toIsoString(row.created_at),
+  };
+}
+
 export function getDbConfigStatus(): DbConfigStatus {
   const neonConfigured = Boolean(getNeonClient());
   const supabaseConfigured = Boolean(getSupabaseClient());
-  const supabasePostgresUrlConfigured = isRealSecret(process.env.SUPABASE_DATABASE_URL);
+  const supabasePostgresUrlConfigured = Boolean(getSupabaseSqlClient());
 
   const missingVars: string[] = [];
   if (!neonConfigured) missingVars.push('NEON_DATABASE_URL');
@@ -237,15 +336,9 @@ export async function pingDatabases(): Promise<{
   return {neon: neonResult, supabase: supabaseResult};
 }
 
-export async function initNeonSchema(): Promise<{ok: boolean; message: string}> {
-  const sql = getNeonClient();
-  if (!sql) {
-    return {
-      ok: false,
-      message: 'NEON_DATABASE_URL is not configured. Run deploy/db/schema.sql after setting it.',
-    };
-  }
+type NeonSqlClient = ReturnType<typeof neon<false, false>>;
 
+async function applyCanonicalSchema(sql: NeonSqlClient): Promise<void> {
   await sql`
     CREATE TABLE IF NOT EXISTS app_users (
       id TEXT PRIMARY KEY,
@@ -272,8 +365,8 @@ export async function initNeonSchema(): Promise<{ok: boolean; message: string}> 
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       prompt TEXT NOT NULL,
-      route_target TEXT NOT NULL,
-      status TEXT NOT NULL,
+      route_target TEXT NOT NULL CHECK (route_target IN ('github-actions', 'browserpod', 'oracle-crud')),
+      status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'retried')),
       priority TEXT NOT NULL DEFAULT 'normal',
       payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
       result_json JSONB,
@@ -287,7 +380,7 @@ export async function initNeonSchema(): Promise<{ok: boolean; message: string}> 
     CREATE TABLE IF NOT EXISTS task_logs (
       id TEXT PRIMARY KEY,
       task_id TEXT NOT NULL REFERENCES orchestration_tasks(id) ON DELETE CASCADE,
-      level TEXT NOT NULL,
+      level TEXT NOT NULL CHECK (level IN ('info', 'warn', 'error', 'success')),
       message TEXT NOT NULL,
       source_layer TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -319,10 +412,67 @@ export async function initNeonSchema(): Promise<{ok: boolean; message: string}> 
   await sql`CREATE INDEX IF NOT EXISTS idx_orchestration_tasks_status ON orchestration_tasks(status)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id, created_at ASC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_storage_artifacts_created_at ON storage_artifacts(created_at DESC)`;
+}
+
+export async function initNeonSchema(): Promise<{
+  ok: boolean;
+  message: string;
+  neon?: {configured: boolean; ok: boolean; message: string};
+  supabase?: {configured: boolean; ok: boolean; message: string};
+}> {
+  const neonSql = getNeonClient();
+  const supaSql = getSupabaseSqlClient();
+
+  if (!neonSql && !supaSql) {
+    return {
+      ok: false,
+      message:
+        'Neither NEON_DATABASE_URL nor SUPABASE_DATABASE_URL is configured. Run deploy/db/schema.sql after setting them.',
+    };
+  }
+
+  const neonStatus = {
+    configured: Boolean(neonSql),
+    ok: false,
+    message: neonSql ? '' : 'NEON_DATABASE_URL not configured.',
+  };
+  if (neonSql) {
+    try {
+      await applyCanonicalSchema(neonSql);
+      neonStatus.ok = true;
+      neonStatus.message = 'Neon tables and indexes initialized.';
+    } catch (err) {
+      neonStatus.message = err instanceof Error ? err.message : 'Neon schema init failed.';
+    }
+  }
+
+  const supabaseStatus = {
+    configured: Boolean(supaSql),
+    ok: false,
+    message: supaSql ? '' : 'SUPABASE_DATABASE_URL not configured (apply deploy/db/schema.sql in Supabase SQL editor).',
+  };
+  if (supaSql) {
+    try {
+      await applyCanonicalSchema(supaSql);
+      supabaseStatus.ok = true;
+      supabaseStatus.message = 'Supabase tables and indexes initialized.';
+    } catch (err) {
+      supabaseStatus.message = err instanceof Error ? err.message : 'Supabase schema init failed.';
+    }
+  }
+
+  const anyOk = neonStatus.ok || supabaseStatus.ok;
+  const parts = [neonStatus.ok ? neonStatus.message : null, supabaseStatus.ok ? supabaseStatus.message : null].filter(Boolean);
+  const errors = [!neonStatus.ok && neonStatus.configured ? neonStatus.message : null, !supabaseStatus.ok && supabaseStatus.configured ? supabaseStatus.message : null].filter(Boolean);
 
   return {
-    ok: true,
-    message: 'Neon PostgreSQL tables and indexes initialized successfully.',
+    ok: anyOk,
+    message:
+      parts.length > 0
+        ? `${parts.join(' ')}${errors.length > 0 ? ` Warnings: ${errors.join('; ')}` : ''}`
+        : errors.join('; ') || 'Schema initialization failed.',
+    neon: neonStatus,
+    supabase: supabaseStatus,
   };
 }
 
@@ -405,7 +555,7 @@ export async function dualCreateTask(input: {
   }
 
   // Keep memory mirror updated for immediate preview continuity
-  memoryTasks.set(record.id, record);
+  setBounded(memoryTasks, record.id, record);
 
   return {
     task: record,
@@ -485,7 +635,7 @@ export async function dualUpdateTask(
     }
   }
 
-  memoryTasks.set(id, updated);
+  setBounded(memoryTasks, id, updated);
 
   return {
     task: updated,
@@ -511,8 +661,8 @@ export async function dualReadTasks(limit = 50): Promise<{
         FROM orchestration_tasks
         ORDER BY created_at DESC
         LIMIT ${safeLimit}
-      `) as OrchestrationTaskRecord[];
-      return {tasks: rows, source: 'neon-primary'};
+      `) as Array<Record<string, unknown>>;
+      return {tasks: rows.map(normalizeTaskRow), source: 'neon-primary'};
     } catch (err) {
       neonError = err instanceof Error ? err.message : 'Neon read failed';
     }
@@ -528,7 +678,7 @@ export async function dualReadTasks(limit = 50): Promise<{
         .limit(safeLimit);
       if (error) throw new Error(error.message);
       return {
-        tasks: (data ?? []) as OrchestrationTaskRecord[],
+        tasks: ((data ?? []) as Array<Record<string, unknown>>).map(normalizeTaskRow),
         source: 'supabase-failover',
         failoverMessage: neonError
           ? `Neon unreachable (${neonError}); served from Supabase backup.`
@@ -568,9 +718,9 @@ export async function dualGetTaskById(id: string): Promise<{
         FROM orchestration_tasks
         WHERE id = ${id}
         LIMIT 1
-      `) as OrchestrationTaskRecord[];
+      `) as Array<Record<string, unknown>>;
       if (rows[0]) {
-        return {task: rows[0], source: 'neon-primary'};
+        return {task: normalizeTaskRow(rows[0]), source: 'neon-primary'};
       }
     } catch {
       // Fall through to Supabase
@@ -586,7 +736,7 @@ export async function dualGetTaskById(id: string): Promise<{
         .eq('id', id)
         .maybeSingle();
       if (!error && data) {
-        return {task: data as OrchestrationTaskRecord, source: 'supabase-failover'};
+        return {task: normalizeTaskRow(data as Record<string, unknown>), source: 'supabase-failover'};
       }
     } catch {
       // Fall through to memory
@@ -648,7 +798,10 @@ export async function dualAppendTaskLog(input: {
 
   const existing = memoryLogs.get(record.task_id) ?? [];
   existing.push(record);
-  memoryLogs.set(record.task_id, existing);
+  if (existing.length > MAX_LOGS_PER_TASK) {
+    existing.splice(0, existing.length - MAX_LOGS_PER_TASK);
+  }
+  setBounded(memoryLogs, record.task_id, existing);
 
   return {log: record, meta: resolveWriteMeta(neonOk, supabaseOk, warnings)};
 }
@@ -665,8 +818,8 @@ export async function dualReadTaskLogs(taskId: string): Promise<{
         FROM task_logs
         WHERE task_id = ${taskId}
         ORDER BY created_at ASC
-      `) as TaskLogRecord[];
-      return {logs: rows, source: 'neon-primary'};
+      `) as Array<Record<string, unknown>>;
+      return {logs: rows.map(normalizeTaskLogRow), source: 'neon-primary'};
     } catch {
       // Fallback to Supabase
     }
@@ -681,7 +834,10 @@ export async function dualReadTaskLogs(taskId: string): Promise<{
         .eq('task_id', taskId)
         .order('created_at', {ascending: true});
       if (!error && data) {
-        return {logs: data as TaskLogRecord[], source: 'supabase-failover'};
+        return {
+          logs: (data as Array<Record<string, unknown>>).map(normalizeTaskLogRow),
+          source: 'supabase-failover',
+        };
       }
     } catch {
       // Fallback to memory
@@ -700,13 +856,23 @@ export async function dualRecordArtifact(input: {
   provider: string;
   etag?: string | null;
 }): Promise<{artifact: StorageArtifactRecord; meta: DualWriteMeta}> {
+  const warnings: string[] = [];
+  let resolvedTaskId: string | null = input.task_id?.trim() ? input.task_id.trim() : null;
+  if (resolvedTaskId) {
+    const existingTask = await dualGetTaskById(resolvedTaskId);
+    if (!existingTask.task) {
+      warnings.push(`Referenced task_id "${resolvedTaskId}" not found; storing artifact unlinked.`);
+      resolvedTaskId = null;
+    }
+  }
+
   const record: StorageArtifactRecord = {
     id: `art-${crypto.randomUUID()}`,
-    task_id: input.task_id ?? null,
+    task_id: resolvedTaskId,
     object_key: input.object_key,
     file_name: input.file_name,
     content_type: input.content_type,
-    size_bytes: input.size_bytes,
+    size_bytes: Number(input.size_bytes),
     provider: input.provider,
     etag: input.etag ?? null,
     created_at: new Date().toISOString(),
@@ -714,7 +880,6 @@ export async function dualRecordArtifact(input: {
 
   let neonOk = false;
   let supabaseOk = false;
-  const warnings: string[] = [];
 
   const neonSql = getNeonClient();
   if (neonSql) {
@@ -728,7 +893,10 @@ export async function dualRecordArtifact(input: {
           ${record.created_at}::timestamptz
         )
         ON CONFLICT (object_key) DO UPDATE SET
+          task_id = COALESCE(EXCLUDED.task_id, storage_artifacts.task_id),
+          file_name = EXCLUDED.file_name,
           size_bytes = EXCLUDED.size_bytes,
+          provider = EXCLUDED.provider,
           etag = EXCLUDED.etag,
           content_type = EXCLUDED.content_type
       `;
@@ -755,8 +923,109 @@ export async function dualRecordArtifact(input: {
     }
   }
 
-  memoryArtifacts.set(record.object_key, record);
+  setBounded(memoryArtifacts, record.object_key, record);
   return {artifact: record, meta: resolveWriteMeta(neonOk, supabaseOk, warnings)};
+}
+
+export async function dualDeleteArtifactByKey(objectKey: string): Promise<{
+  deleted: boolean;
+  meta: DualWriteMeta;
+}> {
+  let neonOk = false;
+  let supabaseOk = false;
+  let anyDeleted = false;
+  const warnings: string[] = [];
+
+  const neonSql = getNeonClient();
+  if (neonSql) {
+    try {
+      const rows = (await neonSql`
+        DELETE FROM storage_artifacts
+        WHERE object_key = ${objectKey}
+        RETURNING id
+      `) as Array<{id: string}>;
+      neonOk = true;
+      if (rows.length > 0) anyDeleted = true;
+    } catch (err) {
+      warnings.push(
+        `Neon artifact delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      );
+    }
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const {data, error} = await supabase
+        .from('storage_artifacts')
+        .delete()
+        .eq('object_key', objectKey)
+        .select('id');
+      if (error) throw new Error(error.message);
+      supabaseOk = true;
+      if (data && data.length > 0) anyDeleted = true;
+    } catch (err) {
+      warnings.push(
+        `Supabase artifact delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
+      );
+    }
+  }
+
+  if (memoryArtifacts.delete(objectKey)) {
+    anyDeleted = true;
+  }
+
+  return {
+    deleted: anyDeleted,
+    meta: resolveWriteMeta(neonOk, supabaseOk, warnings),
+  };
+}
+
+export async function dualReadQueuedTasksByRoute(
+  routeTarget: TaskRouteTarget,
+  limit = 50,
+): Promise<OrchestrationTaskRecord[]> {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const neonSql = getNeonClient();
+  if (neonSql) {
+    try {
+      const rows = (await neonSql`
+        SELECT id, title, prompt, route_target, status, priority,
+               payload_json, result_json, storage_key, error_message,
+               created_at, updated_at
+        FROM orchestration_tasks
+        WHERE route_target = ${routeTarget} AND status = 'queued'
+        ORDER BY created_at ASC
+        LIMIT ${safeLimit}
+      `) as Array<Record<string, unknown>>;
+      return rows.map(normalizeTaskRow);
+    } catch {
+      // Fallback to Supabase
+    }
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const {data, error} = await supabase
+        .from('orchestration_tasks')
+        .select('*')
+        .eq('route_target', routeTarget)
+        .eq('status', 'queued')
+        .order('created_at', {ascending: true})
+        .limit(safeLimit);
+      if (!error && data) {
+        return (data as Array<Record<string, unknown>>).map(normalizeTaskRow);
+      }
+    } catch {
+      // Fallback to memory
+    }
+  }
+
+  return Array.from(memoryTasks.values())
+    .filter((t) => t.route_target === routeTarget && t.status === 'queued')
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .slice(0, safeLimit);
 }
 
 export async function dualReadArtifacts(limit = 50): Promise<{
@@ -772,8 +1041,8 @@ export async function dualReadArtifacts(limit = 50): Promise<{
         FROM storage_artifacts
         ORDER BY created_at DESC
         LIMIT ${safeLimit}
-      `) as StorageArtifactRecord[];
-      return {artifacts: rows, source: 'neon-primary'};
+      `) as Array<Record<string, unknown>>;
+      return {artifacts: rows.map(normalizeArtifactRow), source: 'neon-primary'};
     } catch {
       // Fallback to Supabase
     }
@@ -788,7 +1057,10 @@ export async function dualReadArtifacts(limit = 50): Promise<{
         .order('created_at', {ascending: false})
         .limit(safeLimit);
       if (!error && data) {
-        return {artifacts: data as StorageArtifactRecord[], source: 'supabase-failover'};
+        return {
+          artifacts: (data as Array<Record<string, unknown>>).map(normalizeArtifactRow),
+          source: 'supabase-failover',
+        };
       }
     } catch {
       // Fallback to memory
@@ -803,45 +1075,75 @@ export async function dualReadArtifacts(limit = 50): Promise<{
   };
 }
 
-// User & WebAuthn Credential Helpers (used by Phase 2 Passkey Auth)
+// User & WebAuthn Credential Helpers (used by Passkey Auth)
 export async function dualGetOrCreateUser(
   username: string,
   displayName?: string,
 ): Promise<AppUserRecord> {
   const normalized = username.trim().toLowerCase();
+  const desiredDisplayName = displayName?.trim() || normalized;
   const neonSql = getNeonClient();
+
   if (neonSql) {
     try {
-      const existing = (await neonSql`
-        SELECT id, username, display_name, created_at
-        FROM app_users
-        WHERE username = ${normalized}
-        LIMIT 1
-      `) as AppUserRecord[];
-      if (existing[0]) {
-        memoryUsers.set(normalized, existing[0]);
-        return existing[0];
+      const candidateId = `usr-${crypto.randomUUID()}`;
+      const rows = (await neonSql`
+        INSERT INTO app_users (id, username, display_name, created_at)
+        VALUES (${candidateId}, ${normalized}, ${desiredDisplayName}, ${new Date().toISOString()}::timestamptz)
+        ON CONFLICT (username) DO UPDATE SET
+          display_name = COALESCE(NULLIF(app_users.display_name, ''), EXCLUDED.display_name)
+        RETURNING id, username, display_name, created_at
+      `) as Array<Record<string, unknown>>;
+      if (rows[0]) {
+        const persisted = normalizeUserRow(rows[0]);
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          try {
+            await supabase.from('app_users').upsert(persisted, {onConflict: 'username'});
+          } catch {
+            // Keep Neon canonical result
+          }
+        }
+        setBounded(memoryUsers, normalized, persisted);
+        return persisted;
       }
     } catch {
-      // Fall through to Supabase or create
+      // Fall through to Supabase or memory
     }
   }
 
   const supabase = getSupabaseClient();
   if (supabase) {
     try {
-      const {data} = await supabase
+      const {data: existing} = await supabase
         .from('app_users')
         .select('*')
         .eq('username', normalized)
         .maybeSingle();
-      if (data) {
-        const user = data as AppUserRecord;
-        memoryUsers.set(normalized, user);
-        return user;
+      if (existing) {
+        const persisted = normalizeUserRow(existing as Record<string, unknown>);
+        setBounded(memoryUsers, normalized, persisted);
+        return persisted;
       }
+
+      const candidate: AppUserRecord = {
+        id: `usr-${crypto.randomUUID()}`,
+        username: normalized,
+        display_name: desiredDisplayName,
+        created_at: new Date().toISOString(),
+      };
+      const {data: inserted} = await supabase
+        .from('app_users')
+        .upsert(candidate, {onConflict: 'username'})
+        .select('*')
+        .maybeSingle();
+      const persisted = inserted
+        ? normalizeUserRow(inserted as Record<string, unknown>)
+        : candidate;
+      setBounded(memoryUsers, normalized, persisted);
+      return persisted;
     } catch {
-      // Fall through
+      // Fall through to memory
     }
   }
 
@@ -851,29 +1153,10 @@ export async function dualGetOrCreateUser(
   const user: AppUserRecord = {
     id: `usr-${crypto.randomUUID()}`,
     username: normalized,
-    display_name: displayName?.trim() || normalized,
+    display_name: desiredDisplayName,
     created_at: new Date().toISOString(),
   };
-
-  if (neonSql) {
-    try {
-      await neonSql`
-        INSERT INTO app_users (id, username, display_name, created_at)
-        VALUES (${user.id}, ${user.username}, ${user.display_name}, ${user.created_at}::timestamptz)
-        ON CONFLICT (username) DO NOTHING
-      `;
-    } catch {
-      // Keep going to backup
-    }
-  }
-  if (supabase) {
-    try {
-      await supabase.from('app_users').upsert(user, {onConflict: 'username'});
-    } catch {
-      // Keep memory mirror
-    }
-  }
-  memoryUsers.set(normalized, user);
+  setBounded(memoryUsers, normalized, user);
   return user;
 }
 
@@ -888,8 +1171,8 @@ export async function dualListCredentialsByUser(
         FROM webauthn_credentials
         WHERE user_id = ${userId}
         ORDER BY created_at DESC
-      `) as WebAuthnCredentialRecord[];
-      return rows;
+      `) as Array<Record<string, unknown>>;
+      return rows.map(normalizeCredentialRow);
     } catch {
       // Fallback
     }
@@ -904,7 +1187,7 @@ export async function dualListCredentialsByUser(
         .eq('user_id', userId)
         .order('created_at', {ascending: false});
       if (!error && data) {
-        return data as WebAuthnCredentialRecord[];
+        return (data as Array<Record<string, unknown>>).map(normalizeCredentialRow);
       }
     } catch {
       // Fallback
@@ -960,7 +1243,7 @@ export async function dualSaveCredential(
     }
   }
 
-  memoryCredentials.set(record.credential_id, record);
+  setBounded(memoryCredentials, record.credential_id, record);
   return {credential: record, meta: resolveWriteMeta(neonOk, supabaseOk, warnings)};
 }
 
@@ -1010,8 +1293,8 @@ export async function dualGetCredentialById(
         FROM webauthn_credentials
         WHERE credential_id = ${credentialId}
         LIMIT 1
-      `) as WebAuthnCredentialRecord[];
-      if (rows[0]) return rows[0];
+      `) as Array<Record<string, unknown>>;
+      if (rows[0]) return normalizeCredentialRow(rows[0]);
     } catch {
       // Fallback to Supabase
     }
@@ -1026,7 +1309,7 @@ export async function dualGetCredentialById(
         .eq('credential_id', credentialId)
         .maybeSingle();
       if (!error && data) {
-        return data as WebAuthnCredentialRecord;
+        return normalizeCredentialRow(data as Record<string, unknown>);
       }
     } catch {
       // Fallback to memory
@@ -1081,6 +1364,9 @@ export async function dualDeleteCredential(
 
 export async function dualCountAllCredentials(): Promise<number> {
   const neonSql = getNeonClient();
+  const supabase = getSupabaseClient();
+  const hasExternalDb = Boolean(neonSql || supabase);
+
   if (neonSql) {
     try {
       const rows = (await neonSql`
@@ -1088,11 +1374,10 @@ export async function dualCountAllCredentials(): Promise<number> {
       `) as Array<{total: number}>;
       return Number(rows[0]?.total ?? 0);
     } catch {
-      // Fallback to Supabase
+      // Fallback to Supabase if configured
     }
   }
 
-  const supabase = getSupabaseClient();
   if (supabase) {
     try {
       const {count, error} = await supabase
@@ -1102,10 +1387,15 @@ export async function dualCountAllCredentials(): Promise<number> {
         return count;
       }
     } catch {
-      // Fallback
+      // External DB check failed
     }
+  }
+
+  if (hasExternalDb) {
+    throw new Error('Unable to verify passkey enrollment against configured external database.');
   }
 
   return memoryCredentials.size;
 }
+
 

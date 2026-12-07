@@ -65,6 +65,13 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && filteredModules.length > 0) {
+                e.preventDefault();
+                onSelectModule(filteredModules[0].id);
+                onClose();
+              }
+            }}
             placeholder="Jump to a module or action..."
             className="w-full bg-transparent text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white"
           />

@@ -99,6 +99,20 @@ export interface CouncilResultItem {
   ok: boolean;
 }
 
+export interface DebateTurnItem {
+  seatId: string;
+  roleName: string;
+  participation: DebateParticipationType;
+  voicePersona: string;
+  slotId: string;
+  model: string;
+  round: number;
+  phase: 'opening' | 'critique' | 'watchdog' | 'refinement';
+  output: string;
+  sources: GroundingSource[];
+  ok: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -113,6 +127,9 @@ export interface ChatMessage {
   failovers?: FailoverEvent[];
   specialistTraces?: SpecialistTraceItem[];
   councilResults?: CouncilResultItem[];
+  debatePhase?: string;
+  debateStatusMessage?: string;
+  debateTurns?: DebateTurnItem[];
   isError?: boolean;
 }
 

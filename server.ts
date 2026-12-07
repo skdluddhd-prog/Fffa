@@ -15,7 +15,27 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
+  app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
   app.use(express.json({limit: '12mb'}));
+
+  const healthHandler = (_req: express.Request, res: express.Response) => {
+    res.json({
+      ok: true,
+      service: 'kestrel-control-plane',
+      uptimeSeconds: Math.round(process.uptime()),
+      nodeVersion: process.version,
+      timestamp: new Date().toISOString(),
+    });
+  };
+  app.get('/health', healthHandler);
+  app.get('/api/health', healthHandler);
 
   // Server-side API routes
   app.use('/api/ai', aiRouter);
@@ -40,9 +60,20 @@ async function startServer() {
     app.use(vite.middlewares);
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down Kestrel server...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 5000).unref();
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

@@ -76,20 +76,20 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
             </div>
 
             <div className="mt-8 grid grid-cols-3 divide-x divide-[#E4E7EC] border-t border-[#E4E7EC] pt-5 dark:divide-[#1E2330] dark:border-[#1E2330]">
-              <div className="pr-4">
-                <p className="font-mono text-xl font-semibold text-[#111318] dark:text-white tabular-nums">
+              <div className="pr-2 sm:pr-4">
+                <p className="font-mono text-sm font-semibold text-[#111318] dark:text-white tabular-nums whitespace-nowrap sm:text-xl">
                   {formattedTime}
                 </p>
                 <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">Local Time</p>
               </div>
-              <div className="px-4">
-                <p className="font-display text-xl font-semibold text-[#111318] dark:text-white tabular-nums">
+              <div className="px-2 sm:px-4">
+                <p className="font-display text-base font-semibold text-[#111318] dark:text-white tabular-nums sm:text-xl">
                   {notes.length}
                 </p>
                 <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">Saved Notes</p>
               </div>
-              <div className="pl-4">
-                <p className="font-display text-xl font-semibold text-[#111318] dark:text-white tabular-nums">
+              <div className="pl-2 sm:pl-4">
+                <p className="font-display text-base font-semibold text-[#111318] dark:text-white tabular-nums sm:text-xl">
                   {pinnedNotes.length}
                 </p>
                 <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">Pinned</p>

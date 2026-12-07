@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -41,9 +42,11 @@ export function AuthProvider({children}: {children: ReactNode}) {
   const [lockedByPasskey, setLockedByPasskey] = useState(false);
   const [rpID, setRpID] = useState('');
   const [origin, setOrigin] = useState('');
+  const sessionReqIdRef = useRef(0);
 
   const refreshSession = useCallback(
     async (overrideToken?: string | null) => {
+      const reqId = ++sessionReqIdRef.current;
       const activeToken = overrideToken !== undefined ? overrideToken : token;
       setLoading(true);
       try {
@@ -51,6 +54,9 @@ export function AuthProvider({children}: {children: ReactNode}) {
           headers: activeToken ? {Authorization: `Bearer ${activeToken}`} : {},
         });
         if (!resp.ok) {
+          if (resp.status === 503 && reqId === sessionReqIdRef.current) {
+            setLockedByPasskey(true);
+          }
           throw new Error('Failed to load session');
         }
         const data = (await resp.json()) as {
@@ -61,6 +67,7 @@ export function AuthProvider({children}: {children: ReactNode}) {
           rpID: string;
           origin: string;
         };
+        if (reqId !== sessionReqIdRef.current) return;
         setAuthenticated(Boolean(data.authenticated));
         setUser(data.user ?? null);
         setEnrolledPasskeys(data.enrolledPasskeys ?? 0);
@@ -71,10 +78,13 @@ export function AuthProvider({children}: {children: ReactNode}) {
           setToken(null);
         }
       } catch {
+        if (reqId !== sessionReqIdRef.current) return;
         setAuthenticated(false);
         setUser(null);
       } finally {
-        setLoading(false);
+        if (reqId === sessionReqIdRef.current) {
+          setLoading(false);
+        }
       }
     },
     [token],

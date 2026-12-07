@@ -14,13 +14,21 @@ import {
   Search,
   Download,
   Upload,
+  Scale,
+  RotateCcw,
 } from 'lucide-react';
 import type {
   AiProviderSlot,
+  DebateConfig,
+  DebateParticipationType,
+  DebateSeatConfig,
   EnsembleConfig,
   ModelTarget,
   SpecialistAssignment,
 } from './types';
+import {createDefaultEnsembleConfig} from './chatStorage';
+
+export type EnsembleManagerTab = 'king' | 'specialists' | 'council' | 'debate' | 'providers';
 
 interface EnsembleManagerModalProps {
   isOpen: boolean;
@@ -30,9 +38,8 @@ interface EnsembleManagerModalProps {
   onRefreshProviders: () => void;
   config: EnsembleConfig;
   onChangeConfig: (next: EnsembleConfig) => void;
+  initialTab?: EnsembleManagerTab;
 }
-
-type ManagerTab = 'king' | 'specialists' | 'council' | 'providers';
 
 const SECRET_GUIDE = [
   {env: 'GEMINI_API_KEY', desc: 'Default Google Gemini Workspace Key'},
@@ -56,6 +63,21 @@ const SECRET_GUIDE = [
   {env: 'CUSTOM_AI_1_NAME / _BASE_URL / _API_KEY', desc: 'Any custom OpenAI-compatible AI'},
 ];
 
+const PARTICIPATION_LABELS: Record<DebateParticipationType, string> = {
+  active: 'Active Debater (Proposes & Refines)',
+  targeted: 'Challenger / Devil\'s Advocate',
+  watchdog: 'Watchdog (Rules & Security Audit)',
+  judge: 'Consensus Judge (Final Verdict)',
+};
+
+const VOICE_PERSONA_OPTIONS = [
+  'Deep & Authoritative',
+  'Sharp & Skeptical',
+  'Vigilant & Concise',
+  'Calm & Decisive',
+  'Analytical & Measured',
+];
+
 export function EnsembleManagerModal({
   isOpen,
   onClose,
@@ -64,13 +86,23 @@ export function EnsembleManagerModal({
   onRefreshProviders,
   config,
   onChangeConfig,
+  initialTab,
 }: EnsembleManagerModalProps) {
-  const [activeTab, setActiveTab] = useState<ManagerTab>('king');
+  const [activeTab, setActiveTab] = useState<EnsembleManagerTab>(initialTab ?? 'king');
   const [newRoleName, setNewRoleName] = useState('');
+  const [newSeatRole, setNewSeatRole] = useState('');
+  const [newSeatParticipation, setNewSeatParticipation] =
+    useState<DebateParticipationType>('active');
   const [customModelDrafts, setCustomModelDrafts] = useState<Record<string, string>>({});
   const [modelSearch, setModelSearch] = useState('');
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -181,6 +213,57 @@ export function EnsembleManagerModal({
     });
   };
 
+  const updateDebateConfig = (patch: Partial<DebateConfig>) => {
+    onChangeConfig({
+      ...config,
+      debateConfig: {
+        ...config.debateConfig,
+        ...patch,
+      },
+    });
+  };
+
+  const handleAddDebateSeat = () => {
+    const roleName = newSeatRole.trim();
+    if (!roleName || config.debateConfig.seats.length >= 12) return;
+    const fallbackSlot = verifiedSlots[0] ?? providers[0];
+    const fallbackModel = fallbackSlot?.models[0]?.id ?? config.kingTarget.model;
+    const nextSeat: DebateSeatConfig = {
+      seatId: `seat-${Date.now()}`,
+      roleName,
+      slotId: fallbackSlot?.slotId ?? config.kingTarget.slotId,
+      model: fallbackModel,
+      participation: newSeatParticipation,
+      voicePersona:
+        newSeatParticipation === 'targeted'
+          ? 'Sharp & Skeptical'
+          : newSeatParticipation === 'watchdog'
+            ? 'Vigilant & Concise'
+            : newSeatParticipation === 'judge'
+              ? 'Calm & Decisive'
+              : 'Deep & Authoritative',
+      enabled: true,
+    };
+    updateDebateConfig({
+      seats: [...config.debateConfig.seats, nextSeat],
+    });
+    setNewSeatRole('');
+  };
+
+  const handleUpdateDebateSeat = (seatId: string, patch: Partial<DebateSeatConfig>) => {
+    updateDebateConfig({
+      seats: config.debateConfig.seats.map((seat) =>
+        seat.seatId === seatId ? {...seat, ...patch} : seat,
+      ),
+    });
+  };
+
+  const handleRemoveDebateSeat = (seatId: string) => {
+    updateDebateConfig({
+      seats: config.debateConfig.seats.filter((seat) => seat.seatId !== seatId),
+    });
+  };
+
   return (
     <div
       role="dialog"
@@ -197,11 +280,11 @@ export function EnsembleManagerModal({
         <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] px-6 py-4 dark:border-[#1E2330]">
           <div>
             <h2 id="ensemble-modal-title" className="font-display text-lg font-semibold">
-              AI Command Center &amp; King Orchestration
+              AI Command Center &amp; Multi-Agent Orchestration
             </h2>
             <p className="mt-0.5 text-xs text-[#525866] dark:text-[#9CA3AF]">
-              Configure your Master King AI, automatic backup failover chain, specialist task
-              assignments, and multi-AI parallel roster.
+              Configure your Master King AI, automatic failover chain, parallel council, multi-seat
+              debate roster, and connected provider secrets.
             </p>
           </div>
           <button
@@ -221,7 +304,8 @@ export function EnsembleManagerModal({
               {id: 'king', label: 'King & Failover', icon: Crown},
               {id: 'specialists', label: 'Task Roles', icon: ShieldAlert},
               {id: 'council', label: 'Parallel Multi-AI', icon: Users},
-              {id: 'providers', label: 'Connected Secrets & Models', icon: CheckCircle2},
+              {id: 'debate', label: 'Debate Room', icon: Scale},
+              {id: 'providers', label: 'Connected Secrets', icon: CheckCircle2},
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -484,6 +568,13 @@ export function EnsembleManagerModal({
                         }}
                         className="max-w-[260px] rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
                       >
+                        {!allTargets.some(
+                          (t) => t.slotId === spec.slotId && t.model === spec.model,
+                        ) && (
+                          <option value={`${spec.slotId}::${spec.model}`}>
+                            {spec.slotId} · {spec.model}
+                          </option>
+                        )}
                         {allTargets.map((t) => (
                           <option key={targetKey(t)} value={targetKey(t)}>
                             {t.label}
@@ -601,6 +692,249 @@ export function EnsembleManagerModal({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'debate' && (
+            <div className="space-y-6">
+              {/* Top Governance Controls */}
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                <div className="space-y-2 lg:col-span-7">
+                  <label
+                    htmlFor="debate-hard-rules"
+                    className="block font-display text-sm font-semibold text-[#111318] dark:text-white"
+                  >
+                    Hard Global Rules
+                  </label>
+                  <p className="text-xs text-[#525866] dark:text-[#9CA3AF]">
+                    Mandatory constraints injected into every seat and audited by the Watchdog.
+                  </p>
+                  <textarea
+                    id="debate-hard-rules"
+                    rows={4}
+                    value={config.debateConfig.hardGlobalRules}
+                    onChange={(e) => updateDebateConfig({hardGlobalRules: e.target.value})}
+                    placeholder="e.g. 1. Strict TypeScript safety. 2. No extra paid dependencies. 3. Address failure recovery."
+                    className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] p-3 text-xs leading-relaxed text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  />
+                </div>
+
+                <div className="space-y-2.5 lg:col-span-5">
+                  <span className="block font-display text-sm font-semibold text-[#111318] dark:text-white">
+                    Debate Execution Rules
+                  </span>
+
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                    <input
+                      type="checkbox"
+                      checked={config.debateConfig.autoPerfectionEnabled}
+                      onChange={(e) =>
+                        updateDebateConfig({autoPerfectionEnabled: e.target.checked})
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#1E40AF]"
+                    />
+                    <span>
+                      <strong className="font-semibold">Auto-Perfection Round 2:</strong> Active
+                      seats revise their Round 1 proposals against challenger &amp; Watchdog
+                      critiques before Consensus Verdict.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                    <input
+                      type="checkbox"
+                      checked={config.debateConfig.liveWatchdogEnabled}
+                      onChange={(e) =>
+                        updateDebateConfig({liveWatchdogEnabled: e.target.checked})
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#1E40AF]"
+                    />
+                    <span>
+                      <strong className="font-semibold">Live Watchdog Compliance Audit:</strong>{' '}
+                      Watchdog seats audit security &amp; Hard Global Rules concurrently with
+                      challenges.
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                    <input
+                      type="checkbox"
+                      checked={config.debateConfig.voiceReadoutEnabled}
+                      onChange={(e) =>
+                        updateDebateConfig({voiceReadoutEnabled: e.target.checked})
+                      }
+                      className="mt-0.5 h-4 w-4 accent-[#1E40AF]"
+                    />
+                    <span>
+                      <strong className="font-semibold">Live Browser Voice Readout:</strong> Read
+                      debate seat turns and final judge verdict aloud via Web Speech API.
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Seat Roster Header & Add Seat */}
+              <div className="border-t border-[#E4E7EC] pt-5 dark:border-[#1E2330]">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold">
+                      Debate Seat Roster ({config.debateConfig.seats.length} / 12 seats)
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#525866] dark:text-[#9CA3AF]">
+                      Assign roles, participation modes, backing AI models, and speech personas.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateDebateConfig(createDefaultEnsembleConfig().debateConfig)
+                    }
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset Default</span>
+                  </button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newSeatRole}
+                    onChange={(e) => setNewSeatRole(e.target.value)}
+                    placeholder="New seat role..."
+                    className="min-w-[180px] flex-1 rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  />
+                  <select
+                    value={newSeatParticipation}
+                    onChange={(e) =>
+                      setNewSeatParticipation(e.target.value as DebateParticipationType)
+                    }
+                    aria-label="New seat role type"
+                    className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                  >
+                    <option value="active">Active Debater</option>
+                    <option value="targeted">Challenger</option>
+                    <option value="watchdog">Watchdog</option>
+                    <option value="judge">Judge</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddDebateSeat}
+                    disabled={!newSeatRole.trim() || config.debateConfig.seats.length >= 12}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-[#1E40AF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E3A8A] disabled:opacity-40 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Seat</span>
+                  </button>
+                </div>
+
+                <div className="mt-4 divide-y divide-[#E4E7EC] rounded-xl border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                  {config.debateConfig.seats.map((seat) => (
+                    <div
+                      key={seat.seatId}
+                      className="grid grid-cols-1 gap-3 p-4 md:grid-cols-12 md:items-center"
+                    >
+                      <div className="flex items-center gap-2.5 md:col-span-3">
+                        <input
+                          type="checkbox"
+                          checked={seat.enabled}
+                          onChange={(e) =>
+                            handleUpdateDebateSeat(seat.seatId, {enabled: e.target.checked})
+                          }
+                          aria-label={`Enable ${seat.roleName}`}
+                          className="h-4 w-4 shrink-0 accent-[#1E40AF]"
+                        />
+                        <input
+                          type="text"
+                          value={seat.roleName}
+                          onChange={(e) =>
+                            handleUpdateDebateSeat(seat.seatId, {roleName: e.target.value})
+                          }
+                          aria-label="Seat role name"
+                          className="min-w-0 flex-1 rounded-md border border-[#E4E7EC] bg-[#F6F7F9] px-2.5 py-1.5 text-xs font-semibold text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                        />
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <select
+                          value={seat.participation}
+                          onChange={(e) =>
+                            handleUpdateDebateSeat(seat.seatId, {
+                              participation: e.target.value as DebateParticipationType,
+                            })
+                          }
+                          aria-label={`Participation for ${seat.roleName}`}
+                          className="w-full rounded-md border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                        >
+                          {(Object.keys(PARTICIPATION_LABELS) as DebateParticipationType[]).map(
+                            (key) => (
+                              <option key={key} value={key}>
+                                {PARTICIPATION_LABELS[key]}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="md:col-span-3">
+                        <select
+                          value={`${seat.slotId}::${seat.model}`}
+                          onChange={(e) => {
+                            const [slotId, ...rest] = e.target.value.split('::');
+                            const model = rest.join('::');
+                            handleUpdateDebateSeat(seat.seatId, {slotId, model});
+                          }}
+                          aria-label={`Model for ${seat.roleName}`}
+                          className="w-full rounded-md border border-[#D5DBE5] bg-white px-2.5 py-1.5 font-mono text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                        >
+                          {!allTargets.some(
+                            (t) => t.slotId === seat.slotId && t.model === seat.model,
+                          ) && (
+                            <option value={`${seat.slotId}::${seat.model}`}>
+                              {seat.slotId} · {seat.model}
+                            </option>
+                          )}
+                          {allTargets.map((t) => (
+                            <option key={targetKey(t)} value={targetKey(t)}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 md:col-span-3">
+                        <select
+                          value={seat.voicePersona}
+                          onChange={(e) =>
+                            handleUpdateDebateSeat(seat.seatId, {voicePersona: e.target.value})
+                          }
+                          aria-label={`Voice persona for ${seat.roleName}`}
+                          className="min-w-0 flex-1 rounded-md border border-[#D5DBE5] bg-white px-2 py-1.5 text-xs text-[#474D59] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]"
+                        >
+                          {!VOICE_PERSONA_OPTIONS.includes(seat.voicePersona) && (
+                            <option value={seat.voicePersona}>{seat.voicePersona}</option>
+                          )}
+                          {VOICE_PERSONA_OPTIONS.map((vp) => (
+                            <option key={vp} value={vp}>
+                              {vp}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDebateSeat(seat.seatId)}
+                          aria-label={`Remove ${seat.roleName}`}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#B91C1C] hover:bg-[#FEE2E2] dark:text-[#F87171] dark:hover:bg-[#7F1D1D]/25"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -800,6 +1134,7 @@ export function EnsembleManagerModal({
                       onChangeConfig({
                         ...config,
                         ...parsed,
+                        debateConfig: parsed.debateConfig ?? config.debateConfig,
                       });
                       setBackupNotice('Backup imported');
                       window.setTimeout(() => setBackupNotice(null), 2500);

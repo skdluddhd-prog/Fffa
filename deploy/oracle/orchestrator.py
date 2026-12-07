@@ -16,11 +16,13 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import threading
 import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Literal, Optional
+from urllib.parse import quote
 
 import boto3
 import psycopg
@@ -38,6 +40,7 @@ GITHUB_REPO_OWNER = os.environ.get("GITHUB_REPO_OWNER", "").strip()
 GITHUB_REPO_NAME = os.environ.get("GITHUB_REPO_NAME", "").strip()
 GITHUB_WORKFLOW_FILE = os.environ.get("GITHUB_WORKFLOW_FILE", "heavy-compute.yml").strip()
 GITHUB_REF = os.environ.get("GITHUB_REF", "main").strip()
+CALLBACK_BASE_URL = os.environ.get("PRIMARY_HEALTH_URL", "").strip().removesuffix("/health").rstrip("/")
 
 OCI_S3_ENDPOINT = os.environ.get("OCI_S3_ENDPOINT", "").strip()
 OCI_S3_REGION = os.environ.get("OCI_S3_REGION", "us-ashburn-1").strip()
@@ -49,10 +52,13 @@ ORCHESTRATOR_CALLBACK_TOKEN = os.environ.get("ORCHESTRATOR_CALLBACK_TOKEN", "").
 
 RETRY_INTERVAL_SECONDS = 300  # 5 minutes
 MAX_RETRY_ATTEMPTS = 12
+MAX_RETRY_QUEUE_SIZE = 50
+SAFE_SLUG_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
 app = FastAPI(title="Kestrel Central Orchestrator", version="1.0.0")
 retry_lock = threading.Lock()
 retry_queue: dict[str, dict[str, Any]] = {}
+retry_hydrated = False
 
 
 class TaskDispatchRequest(BaseModel):
@@ -191,34 +197,81 @@ def classify_task(req: TaskDispatchRequest) -> tuple[RouteTarget, str]:
 def trigger_github_actions(task_id: str, title: str, prompt: str) -> tuple[bool, str]:
     if not (GITHUB_TOKEN and GITHUB_REPO_OWNER and GITHUB_REPO_NAME):
         return False, "GitHub Actions secrets are not configured."
+    if not (
+        SAFE_SLUG_RE.match(GITHUB_REPO_OWNER)
+        and SAFE_SLUG_RE.match(GITHUB_REPO_NAME)
+        and SAFE_SLUG_RE.match(GITHUB_WORKFLOW_FILE)
+        and SAFE_SLUG_RE.match(GITHUB_REF)
+    ):
+        return False, "GitHub repository configuration contains invalid characters."
 
     url = (
-        f"https://api.github.com/repos/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}"
-        f"/actions/workflows/{GITHUB_WORKFLOW_FILE}/dispatches"
+        f"https://api.github.com/repos/{quote(GITHUB_REPO_OWNER, safe='')}/{quote(GITHUB_REPO_NAME, safe='')}"
+        f"/actions/workflows/{quote(GITHUB_WORKFLOW_FILE, safe='')}/dispatches"
     )
-    resp = requests.post(
-        url,
-        headers={
-            "Authorization": f"Bearer {GITHUB_TOKEN}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-        },
-        json={
-            "ref": GITHUB_REF,
-            "inputs": {
-                "task_id": task_id,
-                "title": title[:200],
-                "prompt": prompt[:4000],
+    inputs: dict[str, str] = {
+        "task_id": task_id,
+        "title": title[:200],
+        "prompt": prompt[:4000],
+    }
+    if CALLBACK_BASE_URL.startswith("https://"):
+        inputs["callback_url"] = f"{CALLBACK_BASE_URL}/api/orchestrator/tasks/{task_id}/complete"
+
+    try:
+        resp = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {GITHUB_TOKEN}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+                "User-Agent": "kestrel-python-orchestrator",
             },
-        },
-        timeout=15,
-    )
+            json={
+                "ref": GITHUB_REF,
+                "inputs": inputs,
+            },
+            timeout=15,
+        )
+    except requests.RequestException as exc:
+        return False, f"GitHub API request error: {exc}"
+
     if resp.status_code in (200, 204):
         return True, f"Dispatched {GITHUB_WORKFLOW_FILE} on {GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}."
     return False, f"GitHub API {resp.status_code}: {resp.text[:200]}"
 
 
+def enqueue_retry(task_id: str, title: str, prompt: str) -> None:
+    with retry_lock:
+        if len(retry_queue) >= MAX_RETRY_QUEUE_SIZE and task_id not in retry_queue:
+            oldest_key = next(iter(retry_queue))
+            retry_queue.pop(oldest_key, None)
+        retry_queue[task_id] = {"title": title, "prompt": prompt, "attempts": 1}
+
+
+def hydrate_retry_queue_from_db() -> None:
+    global retry_hydrated
+    if retry_hydrated:
+        return
+    rows, _ = read_with_failover(
+        "SELECT id, title, prompt FROM orchestration_tasks "
+        "WHERE route_target = 'github-actions' AND status = 'queued' "
+        "ORDER BY created_at ASC LIMIT %s",
+        (MAX_RETRY_QUEUE_SIZE,),
+    )
+    with retry_lock:
+        for row in rows:
+            tid = str(row.get("id", ""))
+            if tid and tid not in retry_queue:
+                retry_queue[tid] = {
+                    "title": str(row.get("title", "")),
+                    "prompt": str(row.get("prompt", "")),
+                    "attempts": 1,
+                }
+        retry_hydrated = True
+
+
 def retry_worker_loop() -> None:
+    hydrate_retry_queue_from_db()
     while True:
         time.sleep(RETRY_INTERVAL_SECONDS)
         with retry_lock:
@@ -234,8 +287,13 @@ def retry_worker_loop() -> None:
                 with retry_lock:
                     retry_queue.pop(task_id, None)
             else:
-                item["attempts"] += 1
-                if item["attempts"] >= MAX_RETRY_ATTEMPTS:
+                with retry_lock:
+                    current = retry_queue.get(task_id)
+                    if not current:
+                        continue
+                    current["attempts"] += 1
+                    attempts = current["attempts"]
+                if attempts >= MAX_RETRY_ATTEMPTS:
                     exec_dual_write(
                         "UPDATE orchestration_tasks SET status = %s, error_message = %s, updated_at = %s WHERE id = %s",
                         ("failed", msg, utc_now(), task_id),
@@ -250,13 +308,15 @@ threading.Thread(target=retry_worker_loop, daemon=True).start()
 
 @app.get("/health")
 def health() -> dict[str, Any]:
+    with retry_lock:
+        queue_size = len(retry_queue)
     return {
         "ok": True,
         "service": "kestrel-oracle-orchestrator",
         "neonConfigured": bool(NEON_DATABASE_URL),
         "supabaseConfigured": bool(SUPABASE_DATABASE_URL),
         "s3Configured": bool(get_s3_client()),
-        "retryQueueSize": len(retry_queue),
+        "retryQueueSize": queue_size,
         "timestamp": utc_now().isoformat(),
     }
 
@@ -308,8 +368,7 @@ def dispatch_task(
             )
             append_log(task_id, "success", msg, "github-actions")
         else:
-            with retry_lock:
-                retry_queue[task_id] = {"title": req.title, "prompt": req.prompt, "attempts": 1}
+            enqueue_retry(task_id, req.title, req.prompt)
             append_log(task_id, "warn", f"{msg} Queued for 5m retry.", "retry-worker")
         return {"taskId": task_id, "route": route, "dispatched": ok, "message": msg, "dbSync": sync}
 

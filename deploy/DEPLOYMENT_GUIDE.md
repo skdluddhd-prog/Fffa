@@ -63,7 +63,7 @@ This guide documents how to deploy each external layer alongside the `Kestrel OS
    sudo ./svc.sh start
    ```
 2. Set `GITHUB_REPO_OWNER`, `GITHUB_REPO_NAME`, `GITHUB_TOKEN` (PAT with `actions:write` / `repo` scope), and `GITHUB_WORKFLOW_FILE=heavy-compute.yml` in `.env`.
-3. Optionally configure repository secret `KESTREL_CALLBACK_TOKEN` matching `ORCHESTRATOR_CALLBACK_TOKEN`.
+3. Optionally configure GitHub repository secret `ORCHESTRATOR_CALLBACK_TOKEN` matching your server `ORCHESTRATOR_CALLBACK_TOKEN` so `heavy-compute.yml` can post signed completion callbacks.
 
 ---
 
@@ -72,9 +72,9 @@ This guide documents how to deploy each external layer alongside the `Kestrel OS
 1. **Cloudflare Pages** (Frontend + BrowserPod COOP/COEP headers):
    - Build command: `npm run build`
    - Output directory: `dist`
-   - `public/_headers` is copied into `dist/_headers` automatically to enable `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` for BrowserPod 4.0 shared memory.
+   - `public/_headers` is copied into `dist/_headers` automatically to enable `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` for BrowserPod 4.3 shared memory (`SharedArrayBuffer`) without blocking external CDN assets.
 2. **Cloudflare Worker** (`deploy/cloudflare/worker.ts`):
-   - Edit `deploy/cloudflare/wrangler.toml` with your `PRIMARY_API_URL` and `BACKUP_API_URL`.
+   - Edit `deploy/cloudflare/wrangler.toml` with your `PRIMARY_API_ORIGIN`, `BACKUP_API_ORIGIN`, and `ALLOWED_ORIGIN`.
    - Set shared HMAC secret:
      ```bash
      npx wrangler secret put SESSION_SECRET --config deploy/cloudflare/wrangler.toml
@@ -87,9 +87,9 @@ This guide documents how to deploy each external layer alongside the `Kestrel OS
 ## 6. Render Backup API (Read-Only Failover)
 
 1. Deploy `deploy/render/` as a Render Web Service using `deploy/render/render.yaml` (`npm start` -> `node server.mjs`).
-2. Add `NEON_DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` to Render environment variables.
+2. Add `NEON_DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` (and optionally `SESSION_SECRET` to enforce passkey Bearer auth on mirrored `/api/system/*` and `/api/backup/*` routes) to Render environment variables.
 3. Add `BACKUP_API_URL=https://<your-service>.onrender.com` to `.env`.
-4. `deploy/oracle/crontab.example` pings `/health` every 10 minutes to prevent free-tier spin-down.
+4. `deploy/oracle/crontab.example` pings `${BACKUP_API_URL%/}/health` every 10 minutes to prevent free-tier spin-down.
 
 ---
 

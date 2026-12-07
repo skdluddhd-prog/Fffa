@@ -47,6 +47,38 @@ export interface ExecutionResult {
   failovers: FailoverEvent[];
 }
 
+export type DebateParticipationType = 'active' | 'targeted' | 'watchdog' | 'judge';
+
+export interface DebateSeatInput extends ModelTarget {
+  seatId: string;
+  roleName: string;
+  participation: DebateParticipationType;
+  voicePersona: string;
+  enabled: boolean;
+}
+
+export interface DebateConfigInput {
+  seats: DebateSeatInput[];
+  hardGlobalRules?: string;
+  autoPerfectionEnabled?: boolean;
+  liveWatchdogEnabled?: boolean;
+  voiceReadoutEnabled?: boolean;
+}
+
+export interface DebateTurnOutput {
+  seatId: string;
+  roleName: string;
+  participation: DebateParticipationType;
+  voicePersona: string;
+  slotId: string;
+  model: string;
+  round: number;
+  phase: 'opening' | 'critique' | 'watchdog' | 'refinement';
+  output: string;
+  sources: GroundingSource[];
+  ok: boolean;
+}
+
 function resolveThinkingLevel(
   model: string,
   requested?: string,
@@ -102,8 +134,12 @@ export async function runModelStream(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  abortSignal?: AbortSignal;
   onDelta: (chunk: string) => void;
 }): Promise<{text: string; sources: GroundingSource[]}> {
+  if (params.abortSignal?.aborted) {
+    throw new Error('Request aborted by client.');
+  }
   const slot = findSlot(params.slotId);
   if (!slot) {
     throw new Error(`Provider slot "${params.slotId}" is not configured in Settings > Secrets.`);
@@ -151,6 +187,7 @@ export async function runModelStream(params: {
     });
 
     for await (const chunk of stream) {
+      if (params.abortSignal?.aborted) break;
       if (chunk.text) {
         fullText += chunk.text;
         params.onDelta(chunk.text);
@@ -171,6 +208,7 @@ export async function runModelStream(params: {
     const model = params.model || 'claude-3-7-sonnet-latest';
     const resp = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
+      signal: params.abortSignal,
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': slot.apiKey,
@@ -211,9 +249,14 @@ export async function runModelStream(params: {
     const decoder = new TextDecoder();
     let buffer = '';
 
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
+    try {
+      while (true) {
+        if (params.abortSignal?.aborted) {
+          await reader.cancel().catch(() => {});
+          break;
+        }
+        const {done, value} = await reader.read();
+        if (done) break;
       buffer += decoder.decode(value, {stream: true});
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
@@ -230,6 +273,9 @@ export async function runModelStream(params: {
           // Ignore malformed SSE line
         }
       }
+      }
+    } finally {
+      reader.releaseLock();
     }
 
     return {text: fullText, sources: []};
@@ -261,6 +307,7 @@ export async function runModelStream(params: {
 
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
+    signal: params.abortSignal,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${slot.apiKey}`,
@@ -281,28 +328,36 @@ export async function runModelStream(params: {
   const decoder = new TextDecoder();
   let buffer = '';
 
-  while (true) {
-    const {done, value} = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, {stream: true});
-    const lines = buffer.split('\n');
-    buffer = lines.pop() ?? '';
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith('data: ')) continue;
-      const payload = trimmed.slice(6);
-      if (payload === '[DONE]') continue;
-      try {
-        const parsed = JSON.parse(payload);
-        const delta = parsed.choices?.[0]?.delta?.content;
-        if (delta) {
-          fullText += delta;
-          params.onDelta(delta);
+  try {
+    while (true) {
+      if (params.abortSignal?.aborted) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      const {done, value} = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data: ')) continue;
+        const payload = trimmed.slice(6);
+        if (payload === '[DONE]') continue;
+        try {
+          const parsed = JSON.parse(payload);
+          const delta = parsed.choices?.[0]?.delta?.content;
+          if (delta) {
+            fullText += delta;
+            params.onDelta(delta);
+          }
+        } catch {
+          // Ignore malformed SSE line
         }
-      } catch {
-        // Ignore malformed SSE line
       }
     }
+  } finally {
+    reader.releaseLock();
   }
 
   return {text: fullText, sources: []};
@@ -315,6 +370,7 @@ export async function runModelOnce(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  abortSignal?: AbortSignal;
 }): Promise<{text: string; sources: GroundingSource[]}> {
   return runModelStream({
     ...params,
@@ -330,6 +386,7 @@ export async function executeWithFailover(params: {
   thinkingLevel?: string;
   enableSearch?: boolean;
   stream?: boolean;
+  abortSignal?: AbortSignal;
   onDelta?: (chunk: string) => void;
   onFailover?: (event: FailoverEvent) => void;
 }): Promise<ExecutionResult> {
@@ -384,6 +441,9 @@ export async function executeWithFailover(params: {
   let lastError: unknown = null;
 
   for (let i = 0; i < candidates.length; i++) {
+    if (params.abortSignal?.aborted) {
+      throw new Error('Execution aborted by client.');
+    }
     const target = candidates[i];
     const targetLabel = target.label || `${target.slotId} (${target.model})`;
     try {
@@ -395,6 +455,7 @@ export async function executeWithFailover(params: {
         systemInstruction: params.systemInstruction,
         thinkingLevel: params.thinkingLevel,
         enableSearch: params.enableSearch,
+        abortSignal: params.abortSignal,
         onDelta: (chunk) => {
           buffered += chunk;
           if (params.stream && params.onDelta) {
@@ -471,6 +532,7 @@ export async function executeKingOrchestration(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  abortSignal?: AbortSignal;
   emit: (event: Record<string, unknown>) => void;
 }): Promise<void> {
   const lastUserMessage = [...params.messages].reverse().find((m) => m.role === 'user');
@@ -480,6 +542,7 @@ export async function executeKingOrchestration(params: {
 
   // If no specialists are assigned, King executes directly with full failover protection
   if (activeSpecialists.length === 0) {
+    if (params.abortSignal?.aborted) return;
     params.emit({
       type: 'king_status',
       phase: 'direct',
@@ -494,10 +557,12 @@ export async function executeKingOrchestration(params: {
       thinkingLevel: params.thinkingLevel,
       enableSearch: params.enableSearch,
       stream: true,
+      abortSignal: params.abortSignal,
       onDelta: (text) => params.emit({type: 'delta', text}),
       onFailover: (ev) => params.emit({type: 'failover', ...ev}),
     });
 
+    if (params.abortSignal?.aborted) return;
     if (directResult.sources.length > 0) {
       params.emit({type: 'sources', sources: directResult.sources});
     }
@@ -508,6 +573,8 @@ export async function executeKingOrchestration(params: {
     });
     return;
   }
+
+  if (params.abortSignal?.aborted) return;
 
   // Step 1: King inspects prompt and specialist roster to decide delegation strategy
   params.emit({
@@ -549,8 +616,11 @@ Respond ONLY with valid JSON matching this exact structure:
     messages: [{role: 'user', text: plannerPrompt}],
     thinkingLevel: 'LOW',
     stream: false,
+    abortSignal: params.abortSignal,
     onFailover: (ev) => params.emit({type: 'failover', ...ev}),
   });
+
+  if (params.abortSignal?.aborted) return;
 
   const parsedPlan = safeParseKingPlan(planResult.text);
   const validDelegations = (parsedPlan?.delegations ?? []).filter((d) =>
@@ -572,10 +642,12 @@ Respond ONLY with valid JSON matching this exact structure:
       thinkingLevel: params.thinkingLevel,
       enableSearch: params.enableSearch,
       stream: true,
+      abortSignal: params.abortSignal,
       onDelta: (text) => params.emit({type: 'delta', text}),
       onFailover: (ev) => params.emit({type: 'failover', ...ev}),
     });
 
+    if (params.abortSignal?.aborted) return;
     if (directResult.sources.length > 0) {
       params.emit({type: 'sources', sources: directResult.sources});
     }
@@ -619,6 +691,7 @@ Respond ONLY with valid JSON matching this exact structure:
             },
           ],
           systemInstruction: `You are acting as the ${task.role} specialist inside a multi-AI ensemble. Deliver a thorough, precise response for your assigned sub-task.`,
+          abortSignal: params.abortSignal,
         });
         params.emit({
           type: 'specialist_done',
@@ -658,6 +731,8 @@ Respond ONLY with valid JSON matching this exact structure:
     }),
   );
 
+  if (params.abortSignal?.aborted) return;
+
   // Step 3: King reviews all specialist outputs and synthesizes final master response
   params.emit({
     type: 'king_status',
@@ -695,10 +770,12 @@ As the Master King AI, synthesize the specialist outputs above, resolve any cont
     thinkingLevel: params.thinkingLevel,
     enableSearch: params.enableSearch,
     stream: true,
+    abortSignal: params.abortSignal,
     onDelta: (text) => params.emit({type: 'delta', text}),
     onFailover: (ev) => params.emit({type: 'failover', ...ev}),
   });
 
+  if (params.abortSignal?.aborted) return;
   if (finalResult.sources.length > 0) {
     params.emit({type: 'sources', sources: finalResult.sources});
   }
@@ -706,5 +783,340 @@ As the Master King AI, synthesize the specialist outputs above, resolve any cont
     type: 'king_complete',
     usedKing: finalResult.usedTarget,
     failovers: [...planResult.failovers, ...finalResult.failovers],
+  });
+}
+
+function mergeSources(groups: GroundingSource[][]): GroundingSource[] {
+  const seen = new Set<string>();
+  const merged: GroundingSource[] = [];
+  for (const list of groups) {
+    for (const s of list) {
+      if (s.uri && !seen.has(s.uri)) {
+        seen.add(s.uri);
+        merged.push(s);
+      }
+    }
+  }
+  return merged;
+}
+
+function buildSeatSystemPrompt(
+  seat: DebateSeatInput,
+  hardGlobalRules: string,
+  baseSystemInstruction?: string,
+): string {
+  const sections: string[] = [
+    `You are "${seat.roleName}" (participation mode: ${seat.participation}) in a structured multi-AI technical & strategic debate.`,
+    `Adopt the communication persona: ${seat.voicePersona || 'Clear, analytical, and precise'}.`,
+  ];
+  if (hardGlobalRules.trim()) {
+    sections.push(`MANDATORY HARD GLOBAL RULES (never violate):\n${hardGlobalRules.trim()}`);
+  }
+  if (baseSystemInstruction?.trim()) {
+    sections.push(`Workspace System Instruction:\n${baseSystemInstruction.trim()}`);
+  }
+  return sections.join('\n\n');
+}
+
+export async function executeDebateOrchestration(params: {
+  debateConfig: DebateConfigInput;
+  kingTarget?: ModelTarget;
+  fallbackTargets: ModelTarget[];
+  messages: IncomingMessage[];
+  systemInstruction?: string;
+  thinkingLevel?: string;
+  enableSearch?: boolean;
+  abortSignal?: AbortSignal;
+  emit: (event: Record<string, unknown>) => void;
+}): Promise<void> {
+  const configuredSlots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
+  if (configuredSlots.length === 0) {
+    throw new Error('No active API keys configured in Settings > Secrets.');
+  }
+
+  const lastUserMessage = [...params.messages].reverse().find((m) => m.role === 'user');
+  const userGoal = lastUserMessage?.text ?? '';
+  const hardRules = params.debateConfig.hardGlobalRules?.trim() ?? '';
+  const autoPerfection = params.debateConfig.autoPerfectionEnabled !== false;
+  const liveWatchdog = params.debateConfig.liveWatchdogEnabled !== false;
+
+  const enabledSeats = params.debateConfig.seats.filter((s) => s.enabled);
+  const judgeSeat = enabledSeats.find((s) => s.participation === 'judge');
+  let activeSeats = enabledSeats.filter((s) => s.participation === 'active');
+  const targetedSeats = enabledSeats.filter((s) => s.participation === 'targeted');
+  const watchdogSeats = liveWatchdog
+    ? enabledSeats.filter((s) => s.participation === 'watchdog')
+    : [];
+
+  // Ensure at least one proposer drafts an opening position
+  if (activeSeats.length === 0) {
+    const fallbackSlot = configuredSlots[0];
+    const seedSeat =
+      enabledSeats.find((s) => s.participation !== 'judge') ??
+      judgeSeat ?? {
+        seatId: 'seat-default-proposer',
+        roleName: 'Lead Architect',
+        participation: 'active' as const,
+        voicePersona: 'Clear & Authoritative',
+        slotId: fallbackSlot.slotId,
+        model: fallbackSlot.defaultModels[0]?.id || 'gemini-4-hydrogen',
+        enabled: true,
+      };
+    activeSeats = [{...seedSeat, participation: 'active'}];
+  }
+
+  const judgeTarget: ModelTarget = judgeSeat
+    ? {
+        slotId: judgeSeat.slotId,
+        model: judgeSeat.model,
+        label: `${judgeSeat.roleName} · ${judgeSeat.model}`,
+      }
+    : params.kingTarget?.slotId
+      ? params.kingTarget
+      : {
+          slotId: configuredSlots[0].slotId,
+          model: configuredSlots[0].defaultModels[0]?.id || 'gemini-4-hydrogen',
+          label: `${configuredSlots[0].providerName} · Consensus Judge`,
+        };
+
+  const allTurns: DebateTurnOutput[] = [];
+  const runSeatTurn = async (
+    seat: DebateSeatInput,
+    round: number,
+    phase: DebateTurnOutput['phase'],
+    promptText: string,
+  ): Promise<DebateTurnOutput> => {
+    params.emit({
+      type: 'debate_seat_start',
+      seatId: seat.seatId,
+      roleName: seat.roleName,
+      participation: seat.participation,
+      voicePersona: seat.voicePersona,
+      slotId: seat.slotId,
+      model: seat.model,
+      round,
+      phase,
+    });
+
+    try {
+      const seatResult = await runModelOnce({
+        slotId: seat.slotId,
+        model: seat.model,
+        messages: [
+          ...(phase === 'opening' ? params.messages.slice(0, -1) : []),
+          {
+            role: 'user',
+            text: promptText,
+            attachment: lastUserMessage?.attachment,
+          },
+        ],
+        systemInstruction: buildSeatSystemPrompt(seat, hardRules, params.systemInstruction),
+        thinkingLevel: params.thinkingLevel,
+        enableSearch: params.enableSearch,
+        abortSignal: params.abortSignal,
+      });
+
+      const turn: DebateTurnOutput = {
+        seatId: seat.seatId,
+        roleName: seat.roleName,
+        participation: seat.participation,
+        voicePersona: seat.voicePersona,
+        slotId: seat.slotId,
+        model: seat.model,
+        round,
+        phase,
+        output: seatResult.text,
+        sources: seatResult.sources,
+        ok: true,
+      };
+      allTurns.push(turn);
+      params.emit({type: 'debate_seat_turn', turn});
+      return turn;
+    } catch (err) {
+      const turn: DebateTurnOutput = {
+        seatId: seat.seatId,
+        roleName: seat.roleName,
+        participation: seat.participation,
+        voicePersona: seat.voicePersona,
+        slotId: seat.slotId,
+        model: seat.model,
+        round,
+        phase,
+        output: formatProviderError(err),
+        sources: [],
+        ok: false,
+      };
+      allTurns.push(turn);
+      params.emit({type: 'debate_seat_turn', turn});
+      return turn;
+    }
+  };
+
+  if (params.abortSignal?.aborted) return;
+
+  // Phase 1: Opening Proposals
+  params.emit({
+    type: 'debate_status',
+    phase: 'opening',
+    round: 1,
+    message: `Round 1: ${activeSeats.length} active seat(s) formulating opening proposals`,
+  });
+
+  const openingTurns = await Promise.all(
+    activeSeats.map((seat) =>
+      runSeatTurn(
+        seat,
+        1,
+        'opening',
+        `Task / Prompt:\n${userGoal}\n\nPresent your strongest, concrete, well-reasoned architectural or analytical proposal. Address edge cases and justify key trade-offs.`,
+      ),
+    ),
+  );
+
+  if (params.abortSignal?.aborted) return;
+
+  const openingSummary = openingTurns
+    .map((t) => `### [${t.roleName}] (${t.model})\n${t.output}`)
+    .join('\n\n');
+
+  // Phase 2: Targeted Adversarial Critique & Live Watchdog Audit (run concurrently!)
+  let critiqueTurns: DebateTurnOutput[] = [];
+  let watchdogTurns: DebateTurnOutput[] = [];
+
+  if (targetedSeats.length > 0 || watchdogSeats.length > 0) {
+    params.emit({
+      type: 'debate_status',
+      phase: targetedSeats.length > 0 ? 'critique' : 'watchdog',
+      round: 1,
+      message: `Adversarial challenge & Watchdog compliance audit running across ${targetedSeats.length + watchdogSeats.length} seat(s)`,
+    });
+
+    const [critiques, audits] = await Promise.all([
+      Promise.all(
+        targetedSeats.map((seat) =>
+          runSeatTurn(
+            seat,
+            1,
+            'critique',
+            `Original Request:\n${userGoal}\n\nOpening Proposals:\n${openingSummary}\n\nAct as a strict challenger. Identify concrete flaws, hidden assumptions, scalability bottlenecks, missing failure modes, and better alternatives.`,
+          ),
+        ),
+      ),
+      Promise.all(
+        watchdogSeats.map((seat) =>
+          runSeatTurn(
+            seat,
+            1,
+            'watchdog',
+            `Original Request:\n${userGoal}\n\nOpening Proposals:\n${openingSummary}\n\nPerform a concise security, reliability, and rule-compliance audit. Explicitly verify adherence to all Hard Global Rules and highlight any violations or risks.`,
+          ),
+        ),
+      ),
+    ]);
+
+    critiqueTurns = critiques;
+    watchdogTurns = audits;
+  }
+
+  if (params.abortSignal?.aborted) return;
+
+  const critiqueContext = [...critiqueTurns, ...watchdogTurns]
+    .map((t) => `### [${t.roleName} · ${t.phase.toUpperCase()}] (${t.model})\n${t.output}`)
+    .join('\n\n');
+
+  // Phase 3: Auto-Perfection Refinement Round (Round 2)
+  let roundsCompleted = 1;
+  let refinementTurns: DebateTurnOutput[] = [];
+  if (autoPerfection && critiqueContext.trim().length > 0) {
+    roundsCompleted = 2;
+    params.emit({
+      type: 'debate_status',
+      phase: 'refinement',
+      round: 2,
+      message: 'Round 2 (Auto-Perfection): Active seats refining proposals against critiques & watchdog findings',
+    });
+
+    refinementTurns = await Promise.all(
+      activeSeats.map((seat, idx) => {
+        const priorTurn = openingTurns[idx];
+        return runSeatTurn(
+          seat,
+          2,
+          'refinement',
+          `Original Request:\n${userGoal}\n\nYour Round 1 Proposal:\n${priorTurn?.output ?? ''}\n\nCritiques & Watchdog Audit Findings:\n${critiqueContext}\n\nProduce an upgraded, hardened revision that resolves every valid criticism and satisfies every Hard Global Rule.`,
+        );
+      }),
+    );
+  }
+
+  if (params.abortSignal?.aborted) return;
+
+  // Phase 4: Consensus Judge Final Verdict (streaming with failover protection)
+  params.emit({
+    type: 'debate_status',
+    phase: 'verdict',
+    round: roundsCompleted,
+    message: `Consensus Judge (${judgeTarget.label || judgeTarget.model}) synthesizing final decision`,
+  });
+
+  const fullTranscript = [
+    `## Round 1 — Opening Proposals\n${openingSummary}`,
+    critiqueTurns.length > 0
+      ? `## Round 1 — Challenger Critiques\n${critiqueTurns
+          .map((t) => `### ${t.roleName}\n${t.output}`)
+          .join('\n\n')}`
+      : '',
+    watchdogTurns.length > 0
+      ? `## Watchdog Compliance & Security Audit\n${watchdogTurns
+          .map((t) => `### ${t.roleName}\n${t.output}`)
+          .join('\n\n')}`
+      : '',
+    refinementTurns.length > 0
+      ? `## Round 2 — Auto-Perfected Proposals\n${refinementTurns
+          .map((t) => `### ${t.roleName}\n${t.output}`)
+          .join('\n\n')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const judgeResult = await executeWithFailover({
+    primaryTarget: judgeTarget,
+    fallbackTargets: params.fallbackTargets,
+    messages: [
+      ...params.messages.slice(0, -1),
+      {
+        role: 'user',
+        text: `Original User Request:\n${userGoal}\n\n${hardRules ? `Hard Global Rules:\n${hardRules}\n\n` : ''}Complete Multi-Seat Debate Transcript:\n${fullTranscript}\n\nAs the Consensus Judge (${judgeSeat?.roleName ?? 'Consensus Judge'}), evaluate all arguments, state which objections were decisive, verify 100% compliance with Hard Global Rules, and deliver the final, complete, authoritative solution.`,
+        attachment: lastUserMessage?.attachment,
+      },
+    ],
+    systemInstruction: judgeSeat
+      ? buildSeatSystemPrompt(judgeSeat, hardRules, params.systemInstruction)
+      : params.systemInstruction,
+    thinkingLevel: params.thinkingLevel,
+    enableSearch: params.enableSearch,
+    stream: true,
+    abortSignal: params.abortSignal,
+    onDelta: (text) => params.emit({type: 'delta', text}),
+    onFailover: (ev) => params.emit({type: 'failover', ...ev}),
+  });
+
+  if (params.abortSignal?.aborted) return;
+
+  const combinedSources = mergeSources([
+    judgeResult.sources,
+    ...allTurns.map((t) => t.sources),
+  ]);
+  if (combinedSources.length > 0) {
+    params.emit({type: 'sources', sources: combinedSources});
+  }
+
+  params.emit({
+    type: 'debate_complete',
+    roundsCompleted,
+    totalTurns: allTurns.length,
+    usedJudge: judgeResult.usedTarget,
+    failovers: judgeResult.failovers,
   });
 }

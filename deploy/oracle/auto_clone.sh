@@ -5,6 +5,14 @@ set -euo pipefail
 # Checks PRIMARY_HEALTH_URL (3 retries, 10s apart). If unreachable, provisions an
 # additional OCI instance from the configured Golden Image via Terraform.
 
+ENV_FILE="${ENV_FILE:-/opt/kestrel/.env}"
+if [[ -z "${PRIMARY_HEALTH_URL:-}" && -f "${ENV_FILE}" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "${ENV_FILE}"
+  set +a
+fi
+
 PRIMARY_HEALTH_URL="${PRIMARY_HEALTH_URL:-}"
 TERRAFORM_DIR="${TERRAFORM_DIR:-/opt/kestrel/deploy/terraform}"
 MAX_CLONES="${MAX_CLONES:-2}"

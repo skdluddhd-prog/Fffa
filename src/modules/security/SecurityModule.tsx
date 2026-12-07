@@ -45,6 +45,7 @@ export function SecurityModule(_props: AppModuleProps) {
     refreshSession,
     applyAuthenticatedToken,
     logout,
+    getAuthHeaders,
   } = useAuth();
 
   const [username, setUsername] = useState('owner');
@@ -62,6 +63,13 @@ export function SecurityModule(_props: AppModuleProps) {
       return true;
     }
   });
+
+  useEffect(() => {
+    if (authenticated && user?.username) {
+      setUsername(user.username);
+      if (user.displayName) setDisplayName(user.displayName);
+    }
+  }, [authenticated, user]);
 
   useEffect(() => {
     let active = true;
@@ -113,14 +121,21 @@ export function SecurityModule(_props: AppModuleProps) {
     }
   }, [authenticated, token, loadCredentials]);
 
+  const enrollmentLocked = lockedByPasskey && !authenticated;
+
   const handleRegisterPasskey = async () => {
+    if (enrollmentLocked) {
+      setErrorMessage('Unlock with an existing passkey first to enroll another device.');
+      return;
+    }
     setErrorMessage(null);
     setStatusMessage(null);
     setBusyAction('register');
     try {
+      const authHeaders = getAuthHeaders();
       const optResp = await fetch('/api/auth/webauthn/register/options', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', ...authHeaders},
         body: JSON.stringify({username, displayName}),
       });
       const optData = (await optResp.json()) as {
@@ -136,7 +151,7 @@ export function SecurityModule(_props: AppModuleProps) {
 
       const verifyResp = await fetch('/api/auth/webauthn/register/verify', {
         method: 'POST',
-        headers: {'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json', ...authHeaders},
         body: JSON.stringify({
           challengeId: optData.challengeId,
           response: attestation,
@@ -369,9 +384,10 @@ export function SecurityModule(_props: AppModuleProps) {
                 id="passkey-username"
                 type="text"
                 value={username}
+                disabled={authenticated}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="owner"
-                className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] disabled:opacity-60 dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
               />
             </div>
 
@@ -392,15 +408,21 @@ export function SecurityModule(_props: AppModuleProps) {
               />
             </div>
 
+            {enrollmentLocked && (
+              <p className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E] dark:border-[#78350F] dark:bg-[#451A03]/30 dark:text-[#FCD34D]">
+                Passkey protection is active. Unlock with an existing passkey before registering an additional device.
+              </p>
+            )}
+
             <div className="grid grid-cols-1 gap-2.5 pt-2 sm:grid-cols-2">
               <button
                 type="button"
-                disabled={!webauthnSupported || busyAction !== null}
+                disabled={!webauthnSupported || busyAction !== null || enrollmentLocked}
                 onClick={() => void handleRegisterPasskey()}
                 className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#1E40AF] dark:hover:bg-[#2563EB]"
               >
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{busyAction === 'register' ? 'Enrolling...' : 'Enroll Passkey'}</span>
+                <span>{busyAction === 'register' ? 'Enrolling...' : authenticated ? 'Add Backup Passkey' : 'Enroll Passkey'}</span>
               </button>
 
               <button

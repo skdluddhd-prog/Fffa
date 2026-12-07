@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import {Plus, Pin, Trash2, Search} from 'lucide-react';
+import {Plus, Pin, Trash2, Search, Copy, Check} from 'lucide-react';
 import type {AppModuleProps, ScratchpadNote} from '@/src/core/types';
 import {loadNotes, saveNotes} from './notesStorage';
 
@@ -7,9 +7,10 @@ type NoteFilter = 'all' | 'pinned';
 
 export function ScratchpadModule(_props: AppModuleProps) {
   const [notes, setNotes] = useState<ScratchpadNote[]>(() => loadNotes());
-  const [selectedId, setSelectedId] = useState<string | null>(() => loadNotes()[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => notes[0]?.id ?? null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<NoteFilter>('all');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const filteredNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -72,6 +73,21 @@ export function ScratchpadModule(_props: AppModuleProps) {
       setSelectedId(next[0]?.id ?? null);
     }
   };
+
+  const handleCopyNote = async (note: ScratchpadNote) => {
+    try {
+      const payload = note.title ? `# ${note.title}\n\n${note.content}` : note.content;
+      await navigator.clipboard.writeText(payload);
+      setCopiedId(note.id);
+      window.setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const wordCount = activeNote?.content.trim()
+    ? activeNote.content.trim().split(/\s+/).length
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -207,10 +223,28 @@ export function ScratchpadModule(_props: AppModuleProps) {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] px-6 py-3.5 dark:border-[#1E2330]">
                 <span className="font-mono text-xs text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
-                  Updated {new Date(activeNote.updatedAt).toLocaleString()}
+                  Updated {new Date(activeNote.updatedAt).toLocaleString()} · {wordCount} words
                 </span>
 
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyNote(activeNote)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] px-3 py-1.5 text-xs font-medium text-[#474D59] transition-colors hover:text-[#111318] dark:border-[#232938] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                  >
+                    {copiedId === activeNote.id ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => handleTogglePin(activeNote.id)}
