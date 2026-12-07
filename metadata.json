@@ -1,0 +1,6 @@
+{
+  "name": "Kestrel Studio",
+  "description": "Modular digital architecture, product engineering, and interface design studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

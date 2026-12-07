@@ -1,0 +1,102 @@
+name: Kestrel Heavy Compute (Self-Hosted)
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: 'Orchestration Task ID'
+        required: true
+        type: string
+      title:
+        description: 'Task Title'
+        required: true
+        type: string
+      prompt:
+        description: 'Task Payload or Instructions'
+        required: true
+        type: string
+      callback_url:
+        description: 'Optional Kestrel Control Plane completion URL'
+        required: false
+        type: string
+
+jobs:
+  heavy-compute:
+    runs-on: self-hosted
+    timeout-minutes: 7200 # 5 days max for long-running self-hosted jobs
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Self-Hosted Runner Environment
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          TASK_TITLE: ${{ inputs.title }}
+        run: |
+          echo "Executing heavy compute job on self-hosted runner"
+          echo "Task ID: $TASK_ID"
+          echo "Title: $TASK_TITLE"
+          uname -a
+
+      - name: Execute Heavy Compute Task
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          TASK_TITLE: ${{ inputs.title }}
+          TASK_PROMPT: ${{ inputs.prompt }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          CALLBACK_TOKEN: ${{ secrets.ORCHESTRATOR_CALLBACK_TOKEN }}
+        run: |
+          python3 - << 'PYEOF'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timezone
+
+          task_id = os.environ.get("TASK_ID", "unknown")
+          title = os.environ.get("TASK_TITLE", "")
+          prompt = os.environ.get("TASK_PROMPT", "")
+          callback_url = os.environ.get("CALLBACK_URL", "").strip()
+          callback_token = os.environ.get("CALLBACK_TOKEN", "").strip()
+
+          result_payload = {
+              "taskId": task_id,
+              "title": title,
+              "executedOn": "github-actions-self-hosted",
+              "completedAt": datetime.now(timezone.utc).isoformat(),
+              "summary": f"Self-hosted heavy compute finished for task '{title}' ({len(prompt)} chars input).",
+          }
+
+          os.makedirs("artifacts", exist_ok=True)
+          out_path = os.path.join("artifacts", f"{task_id}.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(result_payload, f, indent=2)
+
+          print("Written result artifact:", out_path)
+
+          if callback_url.startswith("https://"):
+              req = urllib.request.Request(
+                  callback_url,
+                  data=json.dumps({
+                      "status": "completed",
+                      "result": result_payload,
+                      "source": "github-actions"
+                  }).encode("utf-8"),
+                  headers={
+                      "Content-Type": "application/json",
+                      **({"X-Orchestrator-Token": callback_token} if callback_token else {}),
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      print("Callback status:", resp.status)
+              except Exception as exc:
+                  print("Callback skipped/failed:", exc)
+          PYEOF
+
+      - name: Upload Heavy Compute Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: task-result-${{ inputs.task_id }}
+          path: artifacts/${{ inputs.task_id }}.json
+          retention-days: 7

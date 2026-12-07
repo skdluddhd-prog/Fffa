@@ -1,0 +1,18 @@
+tenancy_ocid      = "ocid1.tenancy.oc1..example"
+user_ocid         = "ocid1.user.oc1..example"
+fingerprint       = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+private_key_path  = "~/.oci/oci_api_key.pem"
+region            = "us-ashburn-1"
+compartment_ocid  = "ocid1.compartment.oc1..example"
+subnet_ocid       = "ocid1.subnet.oc1..example"
+golden_image_ocid = "ocid1.image.oc1..example"
+ssh_public_key    = "ssh-ed25519 AAAA... owner@kestrel"
+instance_name     = "kestrel-orchestrator-clone"
+ocpus             = 2
+memory_in_gbs     = 12
+
+# Optional GCP e2-micro redundancy
+enable_gcp_backup = false
+gcp_project_id    = ""
+gcp_region        = "us-central1"
+gcp_zone          = "us-central1-a"

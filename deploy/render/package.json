@@ -1,0 +1,14 @@
+{
+  "name": "kestrel-render-backup-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "@supabase/supabase-js": "^2.49.0",
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,12 @@
+name = "kestrel-edge-auth"
+main = "worker.ts"
+compatibility_date = "2025-02-01"
+
+[vars]
+# Set to your Oracle VM HTTPS domain and Render Backup API URL
+PRIMARY_API_ORIGIN = "https://api.example.com"
+BACKUP_API_ORIGIN = "https://kestrel-backup-api.onrender.com"
+ALLOWED_ORIGIN = "https://kestrel-studio.pages.dev"
+
+# Bind SESSION_SECRET via Cloudflare CLI (never commit secrets):
+# npx wrangler secret put SESSION_SECRET
