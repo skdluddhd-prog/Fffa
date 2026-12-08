@@ -54,28 +54,28 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Top Personal Command Banner */}
-      <section className="overflow-hidden rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B]">
+      <section className="overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs">
         <div className="grid grid-cols-1 items-stretch lg:grid-cols-12">
-          <div className="flex flex-col justify-between p-6 md:p-8 lg:col-span-7">
+          <div className="flex flex-col justify-between p-5 sm:p-6 md:p-8 lg:col-span-7">
             <div>
               <p className="text-xs font-medium text-[#525866] dark:text-[#9CA3AF]">
                 {formattedDate}
               </p>
               <h1
-                className="mt-2 font-display text-3xl font-semibold tracking-tight text-[#111318] dark:text-white md:text-4xl"
+                className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white sm:text-3xl md:text-4xl"
                 style={{textWrap: 'balance'}}
               >
                 Private Command Workspace
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#474D59] dark:text-[#B4BCC8]">
                 Your personal modular application shell. Every feature you specify next plugs into
-                the sidebar as an isolated workspace module without altering existing tools.
+                the navigation as an isolated workspace module without altering existing tools.
               </p>
             </div>
 
-            <div className="mt-8 grid grid-cols-3 divide-x divide-[#E4E7EC] border-t border-[#E4E7EC] pt-5 dark:divide-[#1E2330] dark:border-[#1E2330]">
+            <div className="mt-6 grid grid-cols-3 divide-x divide-[var(--k-border)] border-t border-[var(--k-border)] pt-4 sm:mt-8 sm:pt-5">
               <div className="pr-2 sm:pr-4">
                 <p className="font-mono text-sm font-semibold text-[#111318] dark:text-white tabular-nums whitespace-nowrap sm:text-xl">
                   {formattedTime}
@@ -111,9 +111,9 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
       </section>
 
       {/* Main Two-Column Workspace Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Quick Capture Note Form */}
-        <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-5">
+        <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-5">
           <div className="flex items-center justify-between gap-4">
             <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
               Quick Capture
@@ -121,7 +121,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
             <button
               type="button"
               onClick={() => onNavigate('scratchpad')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1E40AF] hover:underline dark:text-[#60A5FA] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[var(--k-accent)] hover:underline dark:text-[#60A5FA] whitespace-nowrap shrink-0"
             >
               <span>Open Scratchpad</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -139,7 +139,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
                 value={quickTitle}
                 onChange={(e) => setQuickTitle(e.target.value)}
                 placeholder="Note title..."
-                className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3.5 py-2 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--k-accent)] dark:text-white sm:text-sm"
               />
             </div>
 
@@ -153,7 +153,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
                 value={quickContent}
                 onChange={(e) => setQuickContent(e.target.value)}
                 placeholder="Write down an idea, link, or feature reminder..."
-                className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3.5 py-2 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--k-accent)] dark:text-white sm:text-sm"
               />
             </div>
 
@@ -164,7 +164,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
               <button
                 type="submit"
                 disabled={!quickTitle.trim() && !quickContent.trim()}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#1E40AF] dark:hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[var(--k-accent-hover)] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Save Note</span>
@@ -174,8 +174,8 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
         </section>
 
         {/* Recent Notes List */}
-        <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-7">
-          <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4 dark:border-[#1E2330]">
+        <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-7">
+          <div className="flex items-center justify-between gap-4 border-b border-[var(--k-border)] pb-4">
             <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
               Recent Notes
             </h2>

@@ -99,6 +99,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
   const [enableSearch, setEnableSearch] = useState(false);
 
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('preview');
+  const [mobileView, setMobileView] = useState<'builder' | 'preview'>('builder');
   const [viewportMode, setViewportMode] = useState<ViewportMode>('desktop');
   const [codeFileTab, setCodeFileTab] = useState<CodeFileTab>('unified');
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
@@ -138,6 +139,11 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
     () => projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? createStarterProject(),
     [projects, activeProjectId],
   );
+
+  const activeAccentHex = useMemo(() => {
+    const match = activeProject.html.match(/--accent:\s*(#[0-9a-fA-F]{3,8})/i);
+    return match?.[1]?.toUpperCase() ?? null;
+  }, [activeProject.html]);
 
   useEffect(() => {
     setCodeDraft(activeProject.html);
@@ -476,6 +482,8 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
           files: latestFiles,
           versions: [versionEntry, ...activeProject.versions].slice(0, 15),
         });
+        setMobileView('preview');
+        setWorkspaceTab('preview');
         if (effectiveMode === 'refine') {
           setRefineInput('');
         }
@@ -821,10 +829,10 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
         : 'w-full';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Top Workspace Header & Project Controls */}
-      <section className="rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B]">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5">
+        <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[#525866] dark:text-[#9CA3AF]">
               <span>Kestrel Web Forge</span>
@@ -843,7 +851,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               {snapshotStatus && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[#1E40AF] dark:text-[#60A5FA]">
+                  <span className="font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
                     {snapshotStatus}
                   </span>
                 </>
@@ -858,7 +866,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               )}
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
               <select
                 aria-label="Select Web Forge project"
                 value={activeProject.id}
@@ -866,7 +874,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   setActiveProjectId(e.target.value);
                   setBuildError(null);
                 }}
-                className="min-h-[40px] max-w-[240px] rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-sm font-medium text-[#111318] focus-visible:outline-2 focus-visible:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="min-h-[42px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-sm font-medium text-[#111318] focus-visible:outline-2 focus-visible:outline-[var(--k-accent)] dark:text-white sm:max-w-[220px]"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -875,36 +883,38 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 ))}
               </select>
 
-              <input
-                type="text"
-                aria-label="Project title"
-                value={activeProject.title}
-                onChange={(e) => updateActiveProject({title: e.target.value})}
-                placeholder="Project name..."
-                className="min-h-[40px] w-full max-w-[260px] rounded-lg border border-[#D5DBE5] bg-white px-3 py-2 text-sm font-semibold text-[#111318] focus-visible:outline-2 focus-visible:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
-              />
+              <div className="flex items-center gap-2 sm:contents">
+                <input
+                  type="text"
+                  aria-label="Project title"
+                  value={activeProject.title}
+                  onChange={(e) => updateActiveProject({title: e.target.value})}
+                  placeholder="Project name..."
+                  className="min-h-[42px] min-w-0 flex-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-3 py-2 text-sm font-semibold text-[#111318] focus-visible:outline-2 focus-visible:outline-[var(--k-accent)] dark:text-white sm:max-w-[240px]"
+                />
 
-              <button
-                type="button"
-                onClick={handleCreateNewProject}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
-              >
-                <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>New Project</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleCreateNewProject}
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] transition-colors hover:opacity-90 dark:text-white whitespace-nowrap shrink-0"
+                >
+                  <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>New</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleDeleteProject}
-                aria-label="Delete active project"
-                className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-[#E4E7EC] text-[#525866] transition-colors hover:border-[#FCA5A5] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:border-[#232938] dark:text-[#9CA3AF] dark:hover:bg-[#2A1416] dark:hover:text-[#F87171] shrink-0"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteProject}
+                  aria-label="Delete active project"
+                  className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[var(--k-border)] text-[#525866] transition-colors hover:border-[#FCA5A5] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:text-[#9CA3AF] dark:hover:bg-[#2A1416] dark:hover:text-[#F87171] shrink-0"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 lg:flex-wrap lg:overflow-visible lg:pb-0 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -912,7 +922,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 setSnapshotsOpen(nextOpen);
                 if (nextOpen) void fetchCloudSnapshots();
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] transition-colors dark:text-white whitespace-nowrap shrink-0"
             >
               <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Snapshots</span>
@@ -922,27 +932,27 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={handleSaveCloudSnapshot}
               disabled={!activeProject.html.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Save Snapshot</span>
+              <span>Save</span>
             </button>
 
             <button
               type="button"
               onClick={handleSaveToScratchpad}
               disabled={!activeProject.html.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Save Spec</span>
+              <span>Spec</span>
             </button>
 
             <button
               type="button"
               onClick={handleDownloadHtml}
               disabled={!activeProject.html.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>HTML</span>
@@ -952,10 +962,11 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={handleExportZip}
               disabled={!activeProject.html.trim() || isExportingZip}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#1E40AF] dark:hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+              style={{backgroundColor: 'var(--k-accent)'}}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               <Archive className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isExportingZip ? 'Packing ZIP...' : 'Export ZIP'}</span>
+              <span>{isExportingZip ? 'Packing...' : 'Export ZIP'}</span>
             </button>
           </div>
         </div>
@@ -1038,10 +1049,52 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
         )}
       </section>
 
+      {/* Mobile Phone Focus Switcher: Build Setup vs Live Site Preview */}
+      <div
+        role="tablist"
+        aria-label="Web Forge mobile focus"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-1.5 shadow-xs xl:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'builder'}
+          onClick={() => setMobileView('builder')}
+          style={mobileView === 'builder' ? {backgroundColor: 'var(--k-accent)'} : undefined}
+          className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+            mobileView === 'builder'
+              ? 'text-white shadow-xs'
+              : 'text-[#525866] dark:text-[#9CA3AF]'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Build Setup</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'preview'}
+          onClick={() => setMobileView('preview')}
+          style={mobileView === 'preview' ? {backgroundColor: 'var(--k-accent)'} : undefined}
+          className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+            mobileView === 'preview'
+              ? 'text-white shadow-xs'
+              : 'text-[#525866] dark:text-[#9CA3AF]'
+          }`}
+        >
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Preview &amp; Colors</span>
+        </button>
+      </div>
+
       {/* Main Split Builder + Live Canvas */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         {/* Left Builder Control Column */}
-        <section className="space-y-5 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B] xl:col-span-4">
+        <section
+          className={`space-y-5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5 xl:col-span-4 ${
+            mobileView === 'builder' ? 'block' : 'hidden xl:block'
+          }`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-semibold text-[#111318] dark:text-white">
@@ -1049,8 +1102,12 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               </h2>
               <button
                 type="button"
-                onClick={() => handleLoadStarterTemplate('meridian-cloud')}
-                className="text-xs font-medium text-[#1E40AF] hover:underline dark:text-[#60A5FA] whitespace-nowrap shrink-0"
+                onClick={() => {
+                  handleLoadStarterTemplate('meridian-cloud');
+                  setMobileView('preview');
+                  setWorkspaceTab('preview');
+                }}
+                className="min-h-[34px] text-xs font-semibold text-[var(--k-accent)] hover:underline dark:text-[#60A5FA] whitespace-nowrap shrink-0"
               >
                 Load Starter Site
               </button>
@@ -1383,35 +1440,12 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   </button>
                 </div>
               </div>
-
-              <div>
-                <p className="text-xs font-medium text-[#525866] dark:text-[#9CA3AF]">
-                  Instant CSS Accent Tuning
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {QUICK_ACCENT_SWATCHES.map((sw) => (
-                    <button
-                      key={sw.hex}
-                      type="button"
-                      onClick={() => void handleQuickAccentSwap(sw.hex, sw.label)}
-                      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="h-2.5 w-2.5 rounded-full ring-1 ring-black/15 dark:ring-white/30"
-                        style={{backgroundColor: sw.hex}}
-                      />
-                      <span>{sw.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
           )}
 
           {/* Architect Blueprint Summary */}
           {activeProject.blueprint && (
-            <div className="space-y-2 border-t border-[#E4E7EC] pt-4 text-xs dark:border-[#1E2330]">
+            <div className="space-y-2 border-t border-[var(--k-border)] pt-4 text-xs">
               <p className="font-semibold text-[#111318] dark:text-white">
                 Architect Blueprint
               </p>
@@ -1427,13 +1461,17 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
         </section>
 
         {/* Right Preview / Code / Audit / History Canvas */}
-        <section className="flex min-w-0 flex-col rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B] xl:col-span-8">
+        <section
+          className={`min-w-0 flex-col rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs xl:col-span-8 ${
+            mobileView === 'preview' ? 'flex' : 'hidden xl:flex'
+          }`}
+        >
           {/* Canvas Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] px-4 py-3 dark:border-[#1E2330]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--k-border)] px-3.5 py-3 sm:px-4">
             <div
               role="tablist"
               aria-label="Web Forge workspace views"
-              className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F3F4F6] p-1 dark:bg-[#0B0D11]"
+              className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-[var(--k-surface-muted)] p-1"
             >
               {(
                 [
@@ -1532,19 +1570,53 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
             )}
           </div>
 
+          {/* Instant Site Color Accent Swatches (Directly Above Preview Frame) */}
+          {workspaceTab === 'preview' && activeProject.html.trim() && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 sm:px-4">
+              <span className="text-xs font-semibold text-[#474D59] dark:text-[#B4BCC8]">
+                Site Accent Color
+              </span>
+              <div className="no-scrollbar flex items-center gap-2 overflow-x-auto py-0.5">
+                {QUICK_ACCENT_SWATCHES.map((sw) => {
+                  const selected = activeAccentHex === sw.hex.toUpperCase();
+                  return (
+                    <button
+                      key={sw.hex}
+                      type="button"
+                      onClick={() => void handleQuickAccentSwap(sw.hex, sw.label)}
+                      aria-pressed={selected}
+                      className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
+                        selected
+                          ? 'border-[#111318] bg-white text-[#111318] shadow-xs dark:border-white dark:bg-[#1A2234] dark:text-white'
+                          : 'border-[var(--k-border)] bg-[var(--k-surface)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 rounded-full ring-1 ring-black/15 dark:ring-white/30"
+                        style={{backgroundColor: sw.hex}}
+                      />
+                      <span>{sw.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Tab 1: Live Sandboxed Preview */}
           {workspaceTab === 'preview' && (
-            <div className="flex flex-1 flex-col items-center justify-start bg-[#EEF1F6] p-4 dark:bg-[#0B0D11]">
+            <div className="flex flex-1 flex-col items-center justify-start bg-[var(--k-surface-muted)] p-3 sm:p-4">
               {activeProject.html.trim() ? (
                 <div
-                  className={`${viewportWidthClass} flex flex-1 flex-col overflow-hidden rounded-lg border border-[#D5DBE5] bg-white shadow-sm transition-all duration-150 dark:border-[#232938]`}
+                  className={`${viewportWidthClass} flex flex-1 flex-col overflow-hidden rounded-xl border border-[var(--k-border)] bg-white shadow-sm transition-all duration-150`}
                 >
                   <iframe
                     key={`${activeProject.id}-${previewKey}`}
                     title={`Live preview for ${activeProject.title}`}
                     sandbox="allow-scripts allow-forms allow-modals"
                     srcDoc={activeProject.html}
-                    className="min-h-[680px] w-full flex-1 bg-white"
+                    className="min-h-[480px] w-full flex-1 bg-white lg:min-h-[680px]"
                   />
                 </div>
               ) : (

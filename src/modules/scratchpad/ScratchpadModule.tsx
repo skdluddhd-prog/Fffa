@@ -1,5 +1,5 @@
 import {useMemo, useState} from 'react';
-import {Plus, Pin, Trash2, Search, Copy, Check} from 'lucide-react';
+import {Plus, Pin, Trash2, Search, Copy, Check, ArrowLeft} from 'lucide-react';
 import type {AppModuleProps, ScratchpadNote} from '@/src/core/types';
 import {loadNotes, saveNotes} from './notesStorage';
 
@@ -8,6 +8,7 @@ type NoteFilter = 'all' | 'pinned';
 export function ScratchpadModule(_props: AppModuleProps) {
   const [notes, setNotes] = useState<ScratchpadNote[]>(() => loadNotes());
   const [selectedId, setSelectedId] = useState<string | null>(() => notes[0]?.id ?? null);
+  const [mobileView, setMobileView] = useState<'list' | 'editor'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [filter, setFilter] = useState<NoteFilter>('all');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
     persist(next);
     setSelectedId(newNote.id);
     setFilter('all');
+    setMobileView('editor');
   };
 
   const handleUpdateNote = (id: string, patch: Partial<Pick<ScratchpadNote, 'title' | 'content'>>) => {
@@ -71,6 +73,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
     persist(next);
     if (selectedId === id) {
       setSelectedId(next[0]?.id ?? null);
+      setMobileView('list');
     }
   };
 
@@ -90,9 +93,9 @@ export function ScratchpadModule(_props: AppModuleProps) {
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white md:text-3xl">
             Personal Scratchpad
@@ -105,7 +108,8 @@ export function ScratchpadModule(_props: AppModuleProps) {
         <button
           type="button"
           onClick={handleCreateNote}
-          className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#1E40AF] px-4 py-2 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#1E3A8A] whitespace-nowrap shrink-0"
+          style={{backgroundColor: 'var(--k-accent)'}}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 whitespace-nowrap shrink-0"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>New Note</span>
@@ -113,10 +117,14 @@ export function ScratchpadModule(_props: AppModuleProps) {
       </div>
 
       {/* Main Split Editor */}
-      <div className="grid min-h-[540px] grid-cols-1 overflow-hidden rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B] lg:grid-cols-12">
+      <div className="grid min-h-[500px] grid-cols-1 overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs lg:grid-cols-12">
         {/* Left List Column */}
-        <div className="flex flex-col border-b border-[#E4E7EC] dark:border-[#1E2330] lg:col-span-4 lg:border-r lg:border-b-0">
-          <div className="space-y-3 border-b border-[#E4E7EC] p-4 dark:border-[#1E2330]">
+        <div
+          className={`flex-col border-b border-[var(--k-border)] lg:col-span-4 lg:flex lg:border-r lg:border-b-0 ${
+            mobileView === 'list' ? 'flex' : 'hidden'
+          }`}
+        >
+          <div className="space-y-3 border-b border-[var(--k-border)] p-4">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#6B7280]"
@@ -127,17 +135,17 @@ export function ScratchpadModule(_props: AppModuleProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search notes..."
-                className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] py-2 pr-3 pl-9 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="min-h-[42px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] py-2 pr-3 pl-9 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--k-accent)] dark:text-white sm:text-sm"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#F6F7F9] p-1 dark:bg-[#0B0D11]">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--k-surface-muted)] p-1">
               <button
                 type="button"
                 onClick={() => setFilter('all')}
-                className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] rounded-lg py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   filter === 'all'
-                    ? 'bg-white text-[#111318] shadow-xs dark:bg-[#1A1F2B] dark:text-white'
+                    ? 'bg-[var(--k-surface)] text-[#111318] shadow-xs dark:text-white'
                     : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
                 }`}
               >
@@ -146,9 +154,9 @@ export function ScratchpadModule(_props: AppModuleProps) {
               <button
                 type="button"
                 onClick={() => setFilter('pinned')}
-                className={`rounded-md py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[38px] rounded-lg py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                   filter === 'pinned'
-                    ? 'bg-white text-[#111318] shadow-xs dark:bg-[#1A1F2B] dark:text-white'
+                    ? 'bg-[var(--k-surface)] text-[#111318] shadow-xs dark:text-white'
                     : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
                 }`}
               >
@@ -159,18 +167,21 @@ export function ScratchpadModule(_props: AppModuleProps) {
 
           <div className="flex-1 overflow-y-auto">
             {filteredNotes.length > 0 ? (
-              <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+              <ul className="divide-y divide-[var(--k-border)]">
                 {filteredNotes.map((note) => {
                   const isSelected = activeNote?.id === note.id;
                   return (
                     <li key={note.id}>
                       <button
                         type="button"
-                        onClick={() => setSelectedId(note.id)}
-                        className={`w-full px-4 py-3.5 text-left transition-colors duration-150 ${
+                        onClick={() => {
+                          setSelectedId(note.id);
+                          setMobileView('editor');
+                        }}
+                        className={`min-h-[60px] w-full px-4 py-3.5 text-left transition-colors duration-150 ${
                           isSelected
-                            ? 'bg-[#F3F5F9] dark:bg-[#161B26]'
-                            : 'hover:bg-[#FAFBFD] dark:hover:bg-[#141821]'
+                            ? 'bg-[var(--k-surface-muted)]'
+                            : 'hover:bg-[var(--k-surface-muted)]/60'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -179,7 +190,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
                           </span>
                           {note.pinned && (
                             <Pin
-                              className="h-3.5 w-3.5 shrink-0 text-[#1E40AF] dark:text-[#60A5FA]"
+                              className="h-3.5 w-3.5 shrink-0 text-[var(--k-accent)] dark:text-[#60A5FA]"
                               aria-hidden="true"
                             />
                           )}
@@ -206,7 +217,8 @@ export function ScratchpadModule(_props: AppModuleProps) {
                   <button
                     type="button"
                     onClick={handleCreateNote}
-                    className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#111318] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF] dark:bg-[#1E40AF]"
+                    style={{backgroundColor: 'var(--k-accent)'}}
+                    className="mt-4 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-white"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Create First Note</span>
@@ -218,19 +230,33 @@ export function ScratchpadModule(_props: AppModuleProps) {
         </div>
 
         {/* Right Editor Pane */}
-        <div className="flex flex-col lg:col-span-8">
+        <div
+          className={`flex-col lg:col-span-8 lg:flex ${
+            mobileView === 'editor' ? 'flex' : 'hidden'
+          }`}
+        >
           {activeNote ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] px-6 py-3.5 dark:border-[#1E2330]">
-                <span className="font-mono text-xs text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
-                  Updated {new Date(activeNote.updatedAt).toLocaleString()} · {wordCount} words
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--k-border)] px-4 py-3 sm:px-6 sm:py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setMobileView('list')}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-semibold text-[#111318] dark:text-white lg:hidden"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Notes</span>
+                  </button>
+                  <span className="font-mono text-xs text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+                    {wordCount} words
+                  </span>
+                </div>
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => void handleCopyNote(activeNote)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] px-3 py-1.5 text-xs font-medium text-[#474D59] transition-colors hover:text-[#111318] dark:border-[#232938] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#474D59] transition-colors hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
                   >
                     {copiedId === activeNote.id ? (
                       <>
@@ -249,10 +275,10 @@ export function ScratchpadModule(_props: AppModuleProps) {
                     type="button"
                     onClick={() => handleTogglePin(activeNote.id)}
                     aria-pressed={activeNote.pinned}
-                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       activeNote.pinned
-                        ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#1E40AF] dark:border-[#60A5FA] dark:bg-[#60A5FA]/15 dark:text-[#60A5FA]'
-                        : 'border-[#E4E7EC] text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:text-[#B4BCC8] dark:hover:text-white'
+                        ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-[#93C5FD]'
+                        : 'border-[var(--k-border)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
                     }`}
                   >
                     <Pin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -262,7 +288,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
                   <button
                     type="button"
                     onClick={() => handleDeleteNote(activeNote.id)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] px-3 py-1.5 text-xs font-medium text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] dark:border-[#232938] dark:text-[#F87171] dark:hover:bg-[#7F1D1D]/25 whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#B91C1C] transition-colors hover:bg-[#FEE2E2] dark:text-[#F87171] dark:hover:bg-[#7F1D1D]/25 whitespace-nowrap shrink-0"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Delete</span>
@@ -270,7 +296,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
                 </div>
               </div>
 
-              <div className="flex flex-1 flex-col p-6">
+              <div className="flex flex-1 flex-col p-4 sm:p-6">
                 <input
                   type="text"
                   value={activeNote.title}
@@ -282,7 +308,7 @@ export function ScratchpadModule(_props: AppModuleProps) {
                   value={activeNote.content}
                   onChange={(e) => handleUpdateNote(activeNote.id, {content: e.target.value})}
                   placeholder="Start writing..."
-                  className="mt-4 flex-1 resize-none bg-transparent text-sm leading-relaxed text-[#374151] placeholder:text-[#8A94A6] focus:outline-none dark:text-[#D1D5DB]"
+                  className="mt-4 min-h-[300px] flex-1 resize-none bg-transparent text-base leading-relaxed text-[#374151] placeholder:text-[#8A94A6] focus:outline-none dark:text-[#D1D5DB] sm:text-sm"
                 />
               </div>
             </>

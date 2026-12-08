@@ -255,19 +255,19 @@ export function SecurityModule(_props: AppModuleProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header Banner */}
-      <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B]">
+      <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#1E40AF] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
               <Fingerprint className="h-4 w-4" aria-hidden="true" />
               <span>WebAuthn Biometric Access</span>
             </div>
-            <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white">
+            <h1 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:text-2xl">
               Passkey Security &amp; Owner Authentication
             </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-[#474D59] dark:text-[#B4BCC8]">
+            <p className="mt-1.5 max-w-2xl text-xs text-[#474D59] dark:text-[#B4BCC8] sm:text-sm">
               Enroll your fingerprint, Face ID, or hardware security key. Public keys sync across
               Neon and Supabase, and once enrolled, system mutations require a verified passkey
               session.
@@ -362,9 +362,9 @@ export function SecurityModule(_props: AppModuleProps) {
       )}
 
       {/* Main Two-Column Grid */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Left: Enroll & Sign In */}
-        <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-5">
+        <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-5">
           <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
             Register or Unlock
           </h2>
@@ -387,7 +387,7 @@ export function SecurityModule(_props: AppModuleProps) {
                 disabled={authenticated}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="owner"
-                className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] disabled:opacity-60 dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 font-mono text-base text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] disabled:opacity-60 dark:text-white sm:text-xs"
               />
             </div>
 
@@ -404,7 +404,7 @@ export function SecurityModule(_props: AppModuleProps) {
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Workspace Owner"
-                className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-base text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white sm:text-xs"
               />
             </div>
 
@@ -419,7 +419,7 @@ export function SecurityModule(_props: AppModuleProps) {
                 type="button"
                 disabled={!webauthnSupported || busyAction !== null || enrollmentLocked}
                 onClick={() => void handleRegisterPasskey()}
-                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#1E40AF] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#1E40AF] dark:hover:bg-[#2563EB]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--k-accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{busyAction === 'register' ? 'Enrolling...' : authenticated ? 'Add Backup Passkey' : 'Enroll Passkey'}</span>
@@ -429,7 +429,7 @@ export function SecurityModule(_props: AppModuleProps) {
                 type="button"
                 disabled={!webauthnSupported || busyAction !== null}
                 onClick={() => void handlePasskeyLogin()}
-                className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-[#D5DBE5] bg-white px-4 py-2 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533]"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-4 py-2 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] disabled:cursor-not-allowed disabled:opacity-40 dark:text-white"
               >
                 <Fingerprint className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{busyAction === 'login' ? 'Verifying...' : 'Unlock with Passkey'}</span>
@@ -439,8 +439,8 @@ export function SecurityModule(_props: AppModuleProps) {
         </section>
 
         {/* Right: Enrolled Passkeys */}
-        <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-7">
-          <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4 dark:border-[#1E2330]">
+        <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-7">
+          <div className="flex items-center justify-between gap-4 border-b border-[var(--k-border)] pb-4">
             <div>
               <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
                 Registered Credentials

@@ -159,6 +159,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
   const [webhookTestResult, setWebhookTestResult] = useState<string | null>(null);
 
   const [cloudDrawerOpen, setCloudDrawerOpen] = useState(false);
+  const [mobileView, setMobileView] = useState<'canvas' | 'inspector'>('canvas');
   const [cloudSnapshots, setCloudSnapshots] = useState<FlowSnapshotSummary[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
@@ -707,22 +708,22 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
   const selectedRuntime = selectedNode ? runtimeByNode[selectedNode.id] : undefined;
 
   return (
-    <section aria-label="Kestrel Flows" className="space-y-5">
+    <section aria-label="Kestrel Flows" className="space-y-4 sm:space-y-5">
       {/* Header Bar */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B] md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <Workflow className="h-5 w-5 text-[#1E40AF] dark:text-[#60A5FA]" aria-hidden="true" />
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#111318] dark:text-white">
+            <Workflow className="h-5 w-5 text-[var(--k-accent)] dark:text-[#60A5FA]" aria-hidden="true" />
+            <h1 className="font-display text-lg font-bold tracking-tight text-[#111318] dark:text-white sm:text-xl">
               Kestrel Flows
             </h1>
           </div>
-          <p className="mt-1 text-sm text-[#525866] dark:text-[#9CA3AF]">
+          <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF] sm:text-sm">
             Visual multi-AI workflow DAG builder connecting Second Brain RAG, Claim Audit, SSRF-safe Webhooks, and workspace sinks.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 shrink-0">
           <select
             aria-label="Select workflow"
             value={activeFlow?.id ?? ''}
@@ -731,7 +732,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
               setRuntimeByNode({});
               setFlowError(null);
             }}
-            className="min-h-[38px] max-w-[210px] rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-sm font-medium text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+            className="min-h-[42px] max-w-[190px] rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-sm font-medium text-[#111318] dark:text-white shrink-0"
           >
             {flows.map((f) => (
               <option key={f.id} value={f.id}>
@@ -743,7 +744,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
           <button
             type="button"
             onClick={handleCreateNewFlow}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2433]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5" />
             New Flow
@@ -752,7 +753,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
           <button
             type="button"
             onClick={() => importInputRef.current?.click()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF] dark:hover:bg-[#1E2433]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#474D59] hover:border-[var(--k-accent)] dark:text-[#CBD2DF] whitespace-nowrap shrink-0"
           >
             <Upload className="h-3.5 w-3.5" />
             Import
@@ -768,7 +769,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
           <button
             type="button"
             onClick={handleExportFlowJson}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF] dark:hover:bg-[#1E2433]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#474D59] hover:border-[var(--k-accent)] dark:text-[#CBD2DF] whitespace-nowrap shrink-0"
           >
             <Download className="h-3.5 w-3.5" />
             Export
@@ -780,7 +781,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
               setCloudDrawerOpen((v) => !v);
               if (!cloudDrawerOpen) void refreshCloudSnapshots();
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF] dark:hover:bg-[#1E2433]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#474D59] hover:border-[var(--k-accent)] dark:text-[#CBD2DF] whitespace-nowrap shrink-0"
           >
             <Cloud className="h-3.5 w-3.5" />
             Cloud Flows
@@ -790,7 +791,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
             type="button"
             disabled={cloudBusy}
             onClick={() => void handleSaveCloudSnapshot()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-[#EFF6FF] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#93C5FD] dark:hover:bg-[#1E3A8A]/30"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--k-accent-hover)] whitespace-nowrap shrink-0"
           >
             Save Cloud
           </button>
@@ -799,7 +800,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
             type="button"
             onClick={handleDeleteFlow}
             aria-label="Delete workflow"
-            className="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-[#E4E7EC] text-[#6B7280] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:border-[#2A3142] dark:text-[#9CA3AF] dark:hover:border-[#7F1D1D] dark:hover:text-[#FCA5A5]"
+            className="inline-flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[var(--k-border)] text-[#6B7280] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:text-[#9CA3AF] dark:hover:border-[#7F1D1D] dark:hover:text-[#FCA5A5] shrink-0"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -934,13 +935,51 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
         </div>
       )}
 
+      {/* Phone Focus Switcher */}
+      {activeFlow && (
+        <div
+          role="tablist"
+          aria-label="Kestrel Flows phone focus"
+          className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-1.5 shadow-xs xl:hidden"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === 'canvas'}
+            onClick={() => setMobileView('canvas')}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+              mobileView === 'canvas'
+                ? 'bg-[var(--k-accent)] text-white shadow-xs'
+                : 'text-[#474D59] hover:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
+            }`}
+          >
+            <Workflow className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Canvas &amp; Run</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobileView === 'inspector'}
+            onClick={() => setMobileView('inspector')}
+            className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+              mobileView === 'inspector'
+                ? 'bg-[var(--k-accent)] text-white shadow-xs'
+                : 'text-[#474D59] hover:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
+            }`}
+          >
+            <Cpu className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Node Inspector</span>
+          </button>
+        </div>
+      )}
+
       {/* Main 2-Column Studio: Wide Interactive Canvas + Inspector */}
       {activeFlow && (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_336px]">
           {/* Left/Main Column: Compact Run Bar + Node Strip + Wide DAG Canvas + Recent Runs */}
-          <div className="min-w-0 space-y-4">
+          <div className={`${mobileView === 'canvas' ? 'block' : 'hidden xl:block'} min-w-0 space-y-4`}>
             {/* Compact Workflow Trigger & Run Bar */}
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+            <div className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-[200px_minmax(0,1fr)_auto]">
                 <label className="block text-xs font-semibold text-[#111318] dark:text-white">
                   Workflow Name
@@ -1140,8 +1179,8 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Right Column: Selected Node Config & Live Output Trace */}
-          <div className="space-y-4">
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+          <div className={`${mobileView === 'inspector' ? 'block' : 'hidden xl:block'} space-y-4`}>
+            <div className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs">
               {selectedNode ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2">

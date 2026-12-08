@@ -69,6 +69,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
   const [selectedModel, setSelectedModel] = useState('gemini-4-hydrogen');
 
   const [workspaceTab, setWorkspaceTab] = useState<ResearchWorkspaceTab>('dossier');
+  const [mobileView, setMobileView] = useState<'brief' | 'dossier'>('brief');
   const [claimFilter, setClaimFilter] = useState<ClaimVerdictFilter>('all');
 
   const [isRunning, setIsRunning] = useState(false);
@@ -316,6 +317,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
           dossierMarkdown: latestMarkdown,
           sources: latestSources,
         });
+        setMobileView('dossier');
       }
     } catch (err) {
       if ((err as {name?: string})?.name !== 'AbortError') {
@@ -550,12 +552,12 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
   }, [activeMission.factCheck]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Top Header Bar */}
-      <section className="space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B]">
+      <section className="space-y-4 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#111318] dark:text-white">
+            <h1 className="font-display text-lg font-bold tracking-tight text-[#111318] dark:text-white sm:text-xl">
               Research War Room
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#525866] dark:text-[#9CA3AF]">
@@ -571,7 +573,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               {statusNotice && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-medium text-[#1E40AF] dark:text-[#60A5FA]">
+                  <span className="font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
                     {statusNotice}
                   </span>
                 </>
@@ -579,7 +581,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -587,7 +589,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                 setSnapshotsOpen(next);
                 if (next) void fetchSnapshots();
               }}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
             >
               <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Dossiers</span>
@@ -597,7 +599,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={() => void handleSaveSnapshot()}
               disabled={!activeMission.dossierMarkdown.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Save Cloud</span>
@@ -607,7 +609,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={handleSaveToSecondBrain}
               disabled={!activeMission.dossierMarkdown.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Push to Vault</span>
@@ -617,7 +619,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={handlePinToScratchpad}
               disabled={!activeMission.dossierMarkdown.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <NotebookPen className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Pin Note</span>
@@ -627,7 +629,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={handleExportMarkdown}
               disabled={!activeMission.dossierMarkdown.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-40 dark:text-white whitespace-nowrap shrink-0"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Markdown</span>
@@ -637,7 +639,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               type="button"
               onClick={() => void handleExportHtml()}
               disabled={!activeMission.dossierMarkdown.trim()}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#111318] px-4 py-2 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-40 dark:bg-[#1E40AF] dark:hover:bg-[#2563EB] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--k-accent-hover)] disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>HTML Dossier</span>
@@ -763,10 +765,50 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
         )}
       </section>
 
+      {/* Phone Focus Switcher */}
+      <div
+        role="tablist"
+        aria-label="Research War Room phone focus"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-1.5 shadow-xs xl:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'brief'}
+          onClick={() => setMobileView('brief')}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+            mobileView === 'brief'
+              ? 'bg-[var(--k-accent)] text-white shadow-xs'
+              : 'text-[#474D59] hover:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
+          }`}
+        >
+          <Radar className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Mission Brief</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'dossier'}
+          onClick={() => setMobileView('dossier')}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+            mobileView === 'dossier'
+              ? 'bg-[var(--k-accent)] text-white shadow-xs'
+              : 'text-[#474D59] hover:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
+          }`}
+        >
+          <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Dossier &amp; Ledger</span>
+        </button>
+      </div>
+
       {/* Main Split: Left Mission Brief & Fact-Checker + Right Dossier Canvas */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         {/* Left Mission Brief & Controls */}
-        <section className="space-y-5 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B] xl:col-span-4">
+        <section
+          className={`${
+            mobileView === 'brief' ? 'block' : 'hidden xl:block'
+          } space-y-5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5 xl:col-span-4`}
+        >
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-base font-semibold text-[#111318] dark:text-white">
@@ -996,12 +1038,16 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
         </section>
 
         {/* Right Column: Executive Dossier, Claim Ledger, Agent Tracks, Sources */}
-        <section className="flex min-w-0 flex-col rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B] xl:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] px-4 py-3 dark:border-[#1E2330]">
+        <section
+          className={`${
+            mobileView === 'dossier' ? 'flex' : 'hidden xl:flex'
+          } min-w-0 flex-col rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs xl:col-span-8`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--k-border)] px-3.5 py-3 sm:px-4">
             <div
               role="tablist"
               aria-label="Research War Room views"
-              className="flex flex-wrap items-center gap-1 rounded-lg bg-[#F3F4F6] p-1 dark:bg-[#0B0D11]"
+              className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-xl bg-[var(--k-surface-muted)] p-1 sm:w-auto"
             >
               {(
                 [

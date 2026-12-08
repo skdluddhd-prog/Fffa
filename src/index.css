@@ -7,9 +7,48 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --k-bg: #E8EFF8;
+  --k-bg-glow: radial-gradient(circle at 12% 0%, #D4E4FC 0%, rgba(232,239,248,0) 58%), radial-gradient(circle at 92% 14%, #DCE8FA 0%, rgba(232,239,248,0) 50%);
+  --k-surface: #FFFFFF;
+  --k-surface-muted: #F1F5FB;
+  --k-border: #D6E0EE;
+  --k-accent: #1D4ED8;
+  --k-accent-hover: #1E40AF;
+  --k-accent-soft: #DBEAFE;
+}
+
+.dark {
+  --k-bg: #070B14;
+  --k-bg-glow: radial-gradient(circle at 15% 0%, #112247 0%, rgba(7,11,20,0) 55%), radial-gradient(circle at 88% 18%, #0E1B38 0%, rgba(7,11,20,0) 48%);
+  --k-surface: #0F1523;
+  --k-surface-muted: #151D30;
+  --k-border: #1F2A40;
+  --k-accent: #2563EB;
+  --k-accent-hover: #3B82F6;
+  --k-accent-soft: #172554;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--k-bg);
+    background-image: var(--k-bg-glow);
+    background-attachment: fixed;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
   }
 
   h1,
@@ -22,6 +61,15 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

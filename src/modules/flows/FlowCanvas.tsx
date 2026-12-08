@@ -159,7 +159,7 @@ export function FlowCanvas({
       ref={containerRef}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      className="relative h-[460px] w-full overflow-auto rounded-xl border border-[#E4E7EC] bg-[#F8FAFC] bg-[radial-gradient(#D5DBE5_1px,transparent_1px)] [background-size:20px_20px] dark:border-[#1E2330] dark:bg-[#0D1017] dark:bg-[radial-gradient(#232938_1px,transparent_1px)]"
+      className="relative h-[340px] w-full overflow-auto rounded-xl border border-[var(--k-border)] bg-[#F8FAFC] bg-[radial-gradient(#D5DBE5_1px,transparent_1px)] [background-size:20px_20px] dark:bg-[#0D1017] dark:bg-[radial-gradient(#232938_1px,transparent_1px)] sm:h-[460px]"
     >
       <div
         className="relative"

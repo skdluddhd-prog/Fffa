@@ -663,29 +663,29 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
   };
 
   return (
-    <section aria-label="Live Voice Co-Pilot" className="space-y-5">
+    <section aria-label="Live Voice Co-Pilot" className="space-y-4 sm:space-y-5">
       {/* Header & Mode Switcher */}
-      <div className="flex flex-col gap-4 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B] lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
-            <Mic className="h-5 w-5 text-[#1E40AF] dark:text-[#60A5FA]" aria-hidden="true" />
-            <h1 className="font-display text-xl font-bold tracking-tight text-[#111318] dark:text-white">
+            <Mic className="h-5 w-5 text-[var(--k-accent)] dark:text-[#60A5FA]" aria-hidden="true" />
+            <h1 className="font-display text-lg font-bold tracking-tight text-[#111318] dark:text-white sm:text-xl">
               Live Voice Co-Pilot
             </h1>
           </div>
-          <p className="mt-1 text-sm text-[#525866] dark:text-[#9CA3AF]">
+          <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF] sm:text-sm">
             Real-time Gemini Live 16kHz/24kHz duplex voice with Second Brain RAG, live translator, and studio multi-speaker TTS.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap shrink-0">
+        <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 lg:flex-nowrap shrink-0">
           <button
             type="button"
             onClick={() => {
               setCloudOpen((v) => !v);
               if (!cloudOpen) void refreshCloudSnapshots();
             }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#474D59] hover:border-[var(--k-accent)] dark:text-[#CBD2DF] whitespace-nowrap shrink-0"
           >
             <Cloud className="h-3.5 w-3.5" />
             Cloud Transcripts
@@ -695,7 +695,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
             type="button"
             disabled={cloudBusy}
             onClick={() => void handleSaveCloudTranscript()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-semibold text-[#1E40AF] hover:bg-[#EFF6FF] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#93C5FD]"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--k-accent-hover)] whitespace-nowrap shrink-0"
           >
             Save Cloud
           </button>
@@ -703,7 +703,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
           <button
             type="button"
             onClick={handleSaveTranscriptToVault}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
           >
             <BrainCircuit className="h-3.5 w-3.5" />
             Save to Vault
@@ -712,7 +712,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
           <button
             type="button"
             onClick={handlePinTranscriptToScratchpad}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
           >
             <NotebookPen className="h-3.5 w-3.5" />
             Pin Note
@@ -724,7 +724,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
       <div
         role="tablist"
         aria-label="Voice Co-Pilot Modes"
-        className="grid grid-cols-2 gap-2 rounded-xl border border-[#E4E7EC] bg-white p-2 dark:border-[#1E2330] dark:bg-[#11141B] sm:grid-cols-4"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-1.5 shadow-xs sm:grid-cols-4"
       >
         {[
           {id: 'assistant' as const, label: 'Live Assistant', icon: Radio},
@@ -746,10 +746,10 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                 }
                 setActiveTab(tab.id);
               }}
-              className={`flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition ${
+              className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
                 active
-                  ? 'bg-[#111318] text-white dark:bg-[#1E40AF]'
-                  : 'text-[#474D59] hover:bg-[#F3F4F6] dark:text-[#CBD2DF] dark:hover:bg-[#1A1F2B]'
+                  ? 'bg-[var(--k-accent)] text-white shadow-xs'
+                  : 'text-[#474D59] hover:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -882,7 +882,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
           {/* Left Controls */}
           <div className="space-y-4">
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+            <div className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
                   Live Session Setup
@@ -1046,7 +1046,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Right Live Transcript Feed */}
-          <div className="flex min-h-[420px] flex-col justify-between rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B]">
+          <div className="flex min-h-[360px] flex-col justify-between rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:min-h-[420px] sm:p-5">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E7EC] pb-3 dark:border-[#1E2330]">
                 <div>

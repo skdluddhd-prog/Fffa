@@ -197,7 +197,17 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const syncPanels = () => {
+      if (!mq.matches) {
+        setShowSettings(false);
+        setShowHistory(false);
+      }
+    };
+    mq.addEventListener('change', syncPanels);
     return () => {
+      mq.removeEventListener('change', syncPanels);
       stopSpeech();
     };
   }, []);
@@ -872,121 +882,129 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
         : 'king';
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[600px] flex-col overflow-hidden rounded-xl border border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#11141B]">
+    <div className="flex h-[calc(100dvh-9.25rem)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs lg:h-[calc(100vh-8.5rem)] lg:min-h-[600px]">
       {/* Studio Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] px-4 py-3 dark:border-[#1E2330] md:px-5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowHistory((prev) => !prev)}
-            aria-pressed={showHistory}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showHistory
-                ? 'border-[#111318] bg-[#111318] text-white dark:border-[#1E40AF] dark:bg-[#1E40AF]'
-                : 'border-[#E4E7EC] bg-[#F6F7F9] text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Chats</span>
-          </button>
-
-          {/* Execution Mode Segmented Switcher */}
-          <div
-            role="group"
-            aria-label="Execution mode"
-            className="grid w-full grid-cols-2 items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23] sm:inline-flex sm:w-auto sm:flex-wrap"
-          >
-            {(
-              [
-                {id: 'king', label: 'King Mode', icon: Crown},
-                {id: 'council', label: 'Multi-AI', icon: Users},
-                {id: 'debate', label: 'Debate', icon: Scale},
-                {id: 'single', label: 'Single AI', icon: Sparkles},
-              ] as const
-            ).map((modeOpt) => {
-              const Icon = modeOpt.icon;
-              const isSelected = activeSession.mode === modeOpt.id;
-              return (
-                <button
-                  key={modeOpt.id}
-                  type="button"
-                  onClick={() => updateActiveSession({mode: modeOpt.id})}
-                  className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    isSelected
-                      ? 'bg-[#111318] text-white dark:bg-[#1E40AF]'
-                      : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{modeOpt.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setEnsembleModalOpen(true)}
-            className="inline-flex min-h-[36px] items-center gap-2 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:border-[#60A5FA] whitespace-nowrap shrink-0"
-          >
-            {(
-              activeSession.mode === 'king'
-                ? kingSlot?.verified
-                : activeSession.mode === 'debate'
-                  ? debateReady
-                  : activeSlot?.verified
-            ) ? (
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
-            )}
-            <span className="max-w-[200px] truncate">
-              {activeSession.mode === 'king'
-                ? `King: ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
-                : activeSession.mode === 'council'
-                  ? `${ensembleConfig.councilTargets.length} AIs Parallel`
-                  : activeSession.mode === 'debate'
-                    ? `${enabledDebateSeats.length} Debate Seats`
-                    : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`}
-            </span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {speechSupported && speakingMessageId && (
+      <div className="flex flex-col gap-2.5 border-b border-[var(--k-border)] p-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center justify-between gap-2 lg:order-2 lg:shrink-0">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={stopSpeech}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-3 py-1.5 text-xs font-medium text-[#991B1B] hover:bg-[#FEE2E2] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5] whitespace-nowrap shrink-0"
+              onClick={() => setShowHistory((prev) => !prev)}
+              aria-pressed={showHistory}
+              style={showHistory ? {backgroundColor: 'var(--k-accent)', borderColor: 'var(--k-accent)'} : undefined}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showHistory
+                  ? 'text-white'
+                  : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
+              }`}
             >
-              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Stop Voice</span>
+              <History className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Chats</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533] whitespace-nowrap shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>New Chat</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setEnsembleModalOpen(true)}
+              className="inline-flex min-h-[40px] max-w-[165px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors dark:text-white sm:max-w-[220px] shrink-0"
+            >
+              {(
+                activeSession.mode === 'king'
+                  ? kingSlot?.verified
+                  : activeSession.mode === 'debate'
+                    ? debateReady
+                    : activeSlot?.verified
+              ) ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {activeSession.mode === 'king'
+                  ? `${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
+                  : activeSession.mode === 'council'
+                    ? `${ensembleConfig.councilTargets.length} AIs`
+                    : activeSession.mode === 'debate'
+                      ? `${enabledDebateSeats.length} Seats`
+                      : `${activeModelInfo?.label ?? activeSession.model}`}
+              </span>
+            </button>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setShowSettings((prev) => !prev)}
-            aria-pressed={showSettings}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              showSettings
-                ? 'border-[#111318] bg-[#111318] text-white dark:border-[#1E40AF] dark:bg-[#1E40AF]'
-                : 'border-[#E4E7EC] bg-[#F6F7F9] text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white'
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">Models &amp; Config</span>
-            <span className="sm:hidden">Config</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {speechSupported && speakingMessageId && (
+              <button
+                type="button"
+                onClick={stopSpeech}
+                aria-label="Stop voice playback"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-medium text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5] whitespace-nowrap shrink-0"
+              >
+                <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Stop</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleNewChat}
+              aria-label="New chat"
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[var(--k-surface-muted)] dark:text-white whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">New Chat</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSettings((prev) => !prev)}
+              aria-pressed={showSettings}
+              aria-label="Models and configuration"
+              style={showSettings ? {backgroundColor: 'var(--k-accent)', borderColor: 'var(--k-accent)'} : undefined}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                showSettings
+                  ? 'text-white'
+                  : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Models &amp; Config</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Execution Mode Segmented Switcher */}
+        <div
+          role="group"
+          aria-label="Execution mode"
+          className="grid w-full grid-cols-4 items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-1 lg:order-1 lg:inline-flex lg:w-auto"
+        >
+          {(
+            [
+              {id: 'king', label: 'King Mode', shortLabel: 'King', icon: Crown},
+              {id: 'council', label: 'Multi-AI', shortLabel: 'Council', icon: Users},
+              {id: 'debate', label: 'Debate', shortLabel: 'Debate', icon: Scale},
+              {id: 'single', label: 'Single AI', shortLabel: 'Single', icon: Sparkles},
+            ] as const
+          ).map((modeOpt) => {
+            const Icon = modeOpt.icon;
+            const isSelected = activeSession.mode === modeOpt.id;
+            return (
+              <button
+                key={modeOpt.id}
+                type="button"
+                onClick={() => updateActiveSession({mode: modeOpt.id})}
+                style={isSelected ? {backgroundColor: 'var(--k-accent)'} : undefined}
+                className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  isSelected
+                    ? 'text-white shadow-xs'
+                    : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">{modeOpt.label}</span>
+                <span className="sm:hidden">{modeOpt.shortLabel}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -994,93 +1012,104 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left Chat History Drawer */}
         {showHistory && (
-          <aside className="absolute inset-y-0 left-0 z-20 flex w-64 max-w-[85vw] shrink-0 flex-col border-r border-[#E4E7EC] bg-[#FAFBFD] shadow-xl dark:border-[#1E2330] dark:bg-[#0E1117] md:static md:z-auto md:shadow-none">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] px-4 py-3 dark:border-[#1E2330]">
-              <span className="text-xs font-semibold text-[#525866] dark:text-[#9CA3AF]">
-                Saved Conversations
-              </span>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs text-[#6B7280] tabular-nums">
-                  {sessions.length}
+          <>
+            <div
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs md:hidden"
+              onClick={() => setShowHistory(false)}
+            />
+            <aside className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-[var(--k-border)] bg-[var(--k-surface)] shadow-2xl md:static md:z-auto md:w-64 md:bg-[var(--k-surface-muted)] md:shadow-none">
+              <div className="flex items-center justify-between border-b border-[var(--k-border)] px-4 py-3.5">
+                <span className="text-xs font-semibold text-[#525866] dark:text-[#9CA3AF]">
+                  Saved Conversations
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowHistory(false)}
-                  aria-label="Close chat history"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded text-[#525866] hover:bg-[#E4E7EC] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] md:hidden"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-[#6B7280] tabular-nums">
+                    {sessions.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowHistory(false)}
+                    aria-label="Close chat history"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF] md:hidden"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-            <ul className="flex-1 space-y-1 overflow-y-auto p-2.5">
-              {sessions.map((session) => {
-                const isSelected = session.id === activeSession.id;
-                return (
-                  <li key={session.id} className="group flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setActiveSessionId(session.id)}
-                      className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-xs transition-colors ${
-                        isSelected
-                          ? 'bg-white font-semibold text-[#111318] shadow-xs dark:bg-[#1A1F2B] dark:text-white'
-                          : 'text-[#474D59] hover:bg-white/60 dark:text-[#9CA3AF] dark:hover:bg-[#161A23]'
-                      }`}
-                    >
-                      <p className="truncate">{session.title}</p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#6B7280] tabular-nums">
-                        {session.mode} · {session.messages.length} msgs
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete conversation"
-                      onClick={() => handleDeleteSession(session.id)}
-                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#6B7280] opacity-0 transition-opacity group-hover:opacity-100 hover:text-[#B91C1C] focus:opacity-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </aside>
+              <ul className="flex-1 space-y-1 overflow-y-auto p-2.5 pb-8 md:pb-2.5">
+                {sessions.map((session) => {
+                  const isSelected = session.id === activeSession.id;
+                  return (
+                    <li key={session.id} className="group flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveSessionId(session.id);
+                          if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                            setShowHistory(false);
+                          }
+                        }}
+                        className={`min-h-[44px] min-w-0 flex-1 rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                          isSelected
+                            ? 'bg-white font-semibold text-[#111318] shadow-xs dark:bg-[#1A2338] dark:text-white'
+                            : 'text-[#474D59] hover:bg-white/60 dark:text-[#9CA3AF] dark:hover:bg-[#161A23]'
+                        }`}
+                      >
+                        <p className="truncate">{session.title}</p>
+                        <p className="mt-0.5 font-mono text-[11px] text-[#6B7280] tabular-nums">
+                          {session.mode} · {session.messages.length} msgs
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete conversation"
+                        onClick={() => handleDeleteSession(session.id)}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#6B7280] opacity-75 transition-opacity hover:text-[#B91C1C] md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </aside>
+          </>
         )}
 
         {/* Center Chat Stage */}
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8">
+          <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 md:px-8 md:py-6">
             {activeSession.messages.length === 0 ? (
-              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-center py-6">
-                <p className="text-xs font-medium text-[#1E40AF] dark:text-[#60A5FA]">
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-start py-1 sm:justify-center sm:py-6">
+                <p className="text-[11px] font-medium text-[var(--k-accent)] dark:text-[#60A5FA] sm:text-xs">
                   Universal Multi-AI Ensemble · {verifiedCount} Verified Provider
                   {verifiedCount === 1 ? '' : 's'}
                 </p>
                 <h2
-                  className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white md:text-3xl"
+                  className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:mt-2 sm:text-2xl md:text-3xl"
                   style={{textWrap: 'balance'}}
                 >
                   Run one model, broadcast to all AIs, debate across seats, or let your King orchestrate.
                 </h2>
-                <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF] sm:mt-2.5 sm:text-sm">
                   Your designated <strong className="font-semibold text-[#111318] dark:text-white">King AI</strong>{' '}
                   routes sub-tasks to specialist roles, runs structured multi-round adversarial
                   debates with Watchdog rule audits, and switches automatically to your failover
                   chain on quota limits.
                 </p>
 
-                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 lg:grid-cols-4">
                   {STARTER_PROMPTS.map((item) => (
                     <button
                       key={item.title}
                       type="button"
                       onClick={() => void handleSend(item.prompt, item.mode)}
-                      className="flex flex-col justify-between rounded-xl border border-[#E4E7EC] bg-[#FAFBFD] p-4 text-left transition-colors duration-150 hover:border-[#1E40AF] hover:bg-white dark:border-[#232938] dark:bg-[#161A23] dark:hover:border-[#60A5FA]"
+                      className="flex flex-col justify-between rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 text-left transition-colors duration-150 hover:border-[var(--k-accent)] hover:bg-[var(--k-surface)] sm:p-4"
                     >
                       <p className="text-xs font-semibold text-[#111318] dark:text-white">
                         {item.title}
                       </p>
-                      <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF]">
+                      <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#525866] dark:text-[#9CA3AF] sm:mt-1.5 sm:line-clamp-3 sm:text-xs">
                         {item.prompt}
                       </p>
                     </button>
@@ -1457,10 +1486,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Prompt Composer */}
-          <div className="border-t border-[#E4E7EC] bg-[#FAFBFD] p-4 dark:border-[#1E2330] dark:bg-[#0E1117]">
+          <div className="border-t border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 sm:p-4">
             <div className="mx-auto max-w-3xl">
               {attachment && (
-                <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                <div className="mb-2.5 inline-flex items-center gap-2 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface)] px-3 py-1.5 text-xs">
                   <span className="max-w-[220px] truncate font-medium text-[#111318] dark:text-white">
                     {attachment.name}
                   </span>
@@ -1475,7 +1504,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 </div>
               )}
 
-              <div className="flex flex-col gap-2 rounded-xl border border-[#D5DBE5] bg-white p-2.5 focus-within:border-[#1E40AF] dark:border-[#232938] dark:bg-[#11141B] dark:focus-within:border-[#60A5FA] sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-2.5 focus-within:border-[var(--k-accent)] sm:flex-row sm:items-end">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1498,7 +1527,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                           ? `Present a proposal or dilemma for the ${enabledDebateSeats.length}-seat AI debate...`
                           : 'Ask anything, paste code, or attach an image/file...'
                   }
-                  className="order-1 max-h-40 min-h-[48px] w-full resize-none bg-transparent px-1.5 py-1.5 text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white sm:order-2 sm:min-h-[42px] sm:flex-1 sm:px-0 sm:py-2"
+                  className="order-1 max-h-40 min-h-[48px] w-full resize-none bg-transparent px-1.5 py-1.5 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white sm:order-2 sm:min-h-[42px] sm:flex-1 sm:px-0 sm:py-2 sm:text-sm"
                 />
 
                 <div className="order-2 flex items-center justify-between gap-2 sm:contents">
@@ -1508,7 +1537,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       onClick={() => fileInputRef.current?.click()}
                       aria-label="Attach image or code/text file"
                       title="Attach image or code/text file"
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#525866] transition-colors hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#525866] transition-colors hover:bg-[var(--k-surface-muted)] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
                     >
                       <Paperclip className="h-4 w-4" />
                     </button>
@@ -1521,10 +1550,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         }
                         aria-pressed={activeSession.enableSearch}
                         title="Toggle Google Search Grounding"
-                        className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                           activeSession.enableSearch
-                            ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#1E40AF] dark:border-[#60A5FA] dark:bg-[#1E40AF]/25 dark:text-[#60A5FA]'
-                            : 'border-transparent text-[#525866] hover:bg-[#F3F4F6] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]'
+                            ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-[#93C5FD]'
+                            : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
                         }`}
                       >
                         <Globe className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1538,7 +1567,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       <button
                         type="button"
                         onClick={handleStopStreaming}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#111318] px-4 text-xs font-medium text-white hover:bg-[#374151] dark:bg-white dark:text-[#111318] whitespace-nowrap shrink-0"
+                        className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[#111318] px-4 text-xs font-medium text-white hover:bg-[#374151] dark:bg-white dark:text-[#111318] whitespace-nowrap shrink-0"
                       >
                         <Square className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Stop</span>
@@ -1548,7 +1577,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         type="button"
                         disabled={!promptInput.trim() && !attachment}
                         onClick={() => void handleSend()}
-                        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#1E40AF] px-4 text-xs font-medium text-white transition-colors hover:bg-[#1E3A8A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
+                        style={{backgroundColor: 'var(--k-accent)'}}
+                        className="inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap shrink-0"
                       >
                         <span>Send</span>
                         <Send className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1563,9 +1593,27 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
         {/* Right Run Config & Connected Providers Inspector */}
         {showSettings && (
-          <aside className="absolute inset-y-0 right-0 z-20 flex w-80 max-w-[85vw] shrink-0 flex-col overflow-y-auto border-l border-[#E4E7EC] bg-[#FAFBFD] p-5 shadow-xl dark:border-[#1E2330] dark:bg-[#0E1117] lg:static lg:z-auto lg:shadow-none">
-            {/* King & Ensemble Quick Card */}
-            <div className="rounded-lg border border-[#E4E7EC] bg-white p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+          <>
+            <div
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
+              onClick={() => setShowSettings(false)}
+            />
+            <aside className="fixed inset-y-0 right-0 z-50 flex w-80 max-w-[88vw] shrink-0 flex-col overflow-y-auto border-l border-[var(--k-border)] bg-[var(--k-surface)] p-5 pb-10 shadow-2xl lg:static lg:z-auto lg:bg-[var(--k-surface-muted)] lg:pb-5 lg:shadow-none">
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--k-border)] pb-3 lg:hidden">
+                <span className="font-display text-sm font-bold text-[#111318] dark:text-white">
+                  Models &amp; Ensemble
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowSettings(false)}
+                  aria-label="Close config drawer"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--k-border)] text-[#111318] dark:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              {/* King & Ensemble Quick Card */}
+              <div className="rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111318] dark:text-white">
                   <Crown className="h-3.5 w-3.5 text-[#1E40AF] dark:text-[#60A5FA]" />
@@ -1820,11 +1868,12 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
             <button
               type="button"
               onClick={() => setShowSettings(false)}
-              className="mt-4 inline-flex min-h-[36px] items-center justify-center rounded-lg border border-[#E4E7EC] bg-white text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white lg:hidden"
+              className="mt-4 inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] text-xs font-medium text-[#111318] dark:text-white lg:hidden"
             >
-              Close Config
+              Done
             </button>
           </aside>
+          </>
         )}
       </div>
 

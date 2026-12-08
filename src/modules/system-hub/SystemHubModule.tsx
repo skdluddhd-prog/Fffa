@@ -757,30 +757,30 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Top Infrastructure Health Matrix */}
-      <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B]">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[#1E40AF] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
               <Cpu className="h-4 w-4" aria-hidden="true" />
               <span>Multi-Cloud Control Plane</span>
             </div>
-            <h1 className="mt-1.5 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white">
+            <h1 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:text-2xl">
               System Hub &amp; Central Orchestrator
             </h1>
-            <p className="mt-1 text-sm text-[#474D59] dark:text-[#B4BCC8]">
+            <p className="mt-1 text-xs text-[#474D59] dark:text-[#B4BCC8] sm:text-sm">
               Route workloads across Self-Hosted GitHub Actions, BrowserPod 4.0, and Oracle
               backend with Neon + Supabase dual-write persistence and Object Storage.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 shrink-0">
             <button
               type="button"
               disabled={busy}
               onClick={() => void handleLivePing()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-50 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-50 dark:text-white whitespace-nowrap shrink-0"
             >
               <Activity className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Probe DB &amp; S3</span>
@@ -789,7 +789,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
               type="button"
               disabled={busy}
               onClick={() => void handleInitNeon()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-50 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-50 dark:text-white whitespace-nowrap shrink-0"
             >
               <Database className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Init Neon Schema</span>
@@ -798,7 +798,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
               type="button"
               disabled={busy || diagRunning}
               onClick={() => void handleRunDiagnostics()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-50 dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-50 dark:text-white whitespace-nowrap shrink-0"
             >
               <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{diagRunning ? 'Running E2E...' : 'Run E2E Check'}</span>
@@ -807,7 +807,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
               type="button"
               disabled={busy || diagRunning}
               onClick={() => void refreshAll()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#111318] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-50 dark:bg-[#1E40AF]"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[var(--k-accent-hover)] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -973,10 +973,10 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
       )}
 
       {/* Main Split Workspace */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Left Column: Task Dispatcher + BrowserPod Terminal */}
-        <div className="space-y-6 lg:col-span-5">
-          <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B]">
+        <div className="space-y-5 sm:space-y-6 lg:col-span-5">
+          <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
                 Dispatch Task
@@ -1171,9 +1171,9 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
         </div>
 
         {/* Right Column: Dual-DB Task Ledger, S3 Storage, Retry Queue */}
-        <section className="rounded-xl border border-[#E4E7EC] bg-white p-6 dark:border-[#1E2330] dark:bg-[#11141B] lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] pb-3.5 dark:border-[#1E2330]">
-            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-1 dark:border-[#232938] dark:bg-[#161A23]">
+        <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--k-border)] pb-3.5">
+            <div className="no-scrollbar flex w-full items-center gap-1 overflow-x-auto rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-1 sm:w-auto">
               {(
                 [
                   {id: 'tasks', label: `Tasks (${tasks.length})`},
@@ -1189,9 +1189,9 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`min-h-[38px] rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
-                      ? 'bg-[#111318] text-white dark:bg-[#1E40AF]'
+                      ? 'bg-[var(--k-accent)] text-white shadow-xs'
                       : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
                   }`}
                 >
