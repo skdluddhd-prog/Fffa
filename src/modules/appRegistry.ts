@@ -4,6 +4,11 @@ import {ScratchpadModule} from '@/src/modules/scratchpad/ScratchpadModule';
 import {AiStudioModule} from '@/src/modules/ai-studio/AiStudioModule';
 import {SecurityModule} from '@/src/modules/security/SecurityModule';
 import {SystemHubModule} from '@/src/modules/system-hub/SystemHubModule';
+import {WebForgeModule} from '@/src/modules/web-forge/WebForgeModule';
+import {SecondBrainModule} from '@/src/modules/second-brain/SecondBrainModule';
+import {ResearchWarRoomModule} from '@/src/modules/research-war-room/ResearchWarRoomModule';
+import {FlowsModule} from '@/src/modules/flows/FlowsModule';
+import {VoiceCopilotModule} from '@/src/modules/voice-copilot/VoiceCopilotModule';
 
 /**
  * Central App Module Registry.
@@ -34,6 +39,46 @@ export const APP_MODULES: AppModuleDefinition[] = [
     description: 'Multi-model AI chat workspace with verified server keys & streaming',
     icon: 'layers',
     component: AiStudioModule,
+  },
+  {
+    id: 'web-forge',
+    label: 'Web Forge',
+    section: 'Features',
+    description: 'Multi-AI website creator, screenshot-to-site, live preview, audit & ZIP export',
+    icon: 'globe',
+    component: WebForgeModule,
+  },
+  {
+    id: 'second-brain',
+    label: 'Second Brain',
+    section: 'Features',
+    description: 'Private knowledge vault, hybrid RAG memory, URL reader & interactive graph',
+    icon: 'brain',
+    component: SecondBrainModule,
+  },
+  {
+    id: 'research-war-room',
+    label: 'Research War Room',
+    section: 'Features',
+    description: 'Autonomous multi-agent deep research, fact-check ledger & HTML/MD dossiers',
+    icon: 'radar',
+    component: ResearchWarRoomModule,
+  },
+  {
+    id: 'flows',
+    label: 'Kestrel Flows',
+    section: 'Features',
+    description: 'Visual multi-AI workflow DAG builder, conditions, webhooks & workspace sinks',
+    icon: 'workflow',
+    component: FlowsModule,
+  },
+  {
+    id: 'voice-copilot',
+    label: 'Live Voice Co-Pilot',
+    section: 'Features',
+    description: 'Gemini Live duplex voice & vision, live translator, dual-speaker TTS & transcribe',
+    icon: 'mic',
+    component: VoiceCopilotModule,
   },
   {
     id: 'security',

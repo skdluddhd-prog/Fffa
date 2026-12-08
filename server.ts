@@ -4,9 +4,15 @@ import path from 'path';
 import {fileURLToPath} from 'url';
 import {aiRouter} from './server/aiRouter.ts';
 import {authRouter} from './server/auth/authRouter.ts';
+import {brainRouter} from './server/brain/brainRouter.ts';
+import {forgeRouter} from './server/forge/forgeRouter.ts';
+import {flowsRouter} from './server/flows/flowsRouter.ts';
 import {orchestratorRouter} from './server/orchestrator/orchestratorRouter.ts';
 import {startOrchestratorRetryScheduler} from './server/orchestrator/orchestratorService.ts';
+import {researchRouter} from './server/research/researchRouter.ts';
 import {systemRouter} from './server/systemRouter.ts';
+import {voiceRouter} from './server/voice/voiceRouter.ts';
+import {attachLiveVoiceWebSocket} from './server/voice/liveSocketServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,8 +46,13 @@ async function startServer() {
   // Server-side API routes
   app.use('/api/ai', aiRouter);
   app.use('/api/auth', authRouter);
+  app.use('/api/brain', brainRouter);
+  app.use('/api/forge', forgeRouter);
+  app.use('/api/flows', flowsRouter);
   app.use('/api/orchestrator', orchestratorRouter);
+  app.use('/api/research', researchRouter);
   app.use('/api/system', systemRouter);
+  app.use('/api/voice', voiceRouter);
 
   startOrchestratorRetryScheduler();
 
@@ -63,6 +74,7 @@ async function startServer() {
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${port}`);
   });
+  attachLiveVoiceWebSocket(server);
 
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down Kestrel server...`);

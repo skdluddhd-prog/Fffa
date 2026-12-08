@@ -11,7 +11,17 @@ export interface AppModuleDefinition {
   label: string;
   section: 'Core' | 'Features';
   description: string;
-  icon: 'layout' | 'notebook' | 'layers' | 'shield' | 'cpu';
+  icon:
+    | 'layout'
+    | 'notebook'
+    | 'layers'
+    | 'shield'
+    | 'cpu'
+    | 'globe'
+    | 'brain'
+    | 'radar'
+    | 'workflow'
+    | 'mic';
   component: ComponentType<AppModuleProps>;
 }
 

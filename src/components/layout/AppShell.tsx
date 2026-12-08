@@ -11,6 +11,11 @@ import {
   Command,
   ShieldCheck,
   Cpu,
+  Globe,
+  BrainCircuit,
+  Radar,
+  Workflow,
+  Mic,
 } from 'lucide-react';
 import type {AppModuleDefinition, AppModuleId} from '@/src/core/types';
 
@@ -36,6 +41,21 @@ function ModuleIcon({icon}: {icon: AppModuleDefinition['icon']}) {
   }
   if (icon === 'cpu') {
     return <Cpu className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (icon === 'globe') {
+    return <Globe className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (icon === 'brain') {
+    return <BrainCircuit className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (icon === 'radar') {
+    return <Radar className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (icon === 'workflow') {
+    return <Workflow className="h-4 w-4 shrink-0" aria-hidden="true" />;
+  }
+  if (icon === 'mic') {
+    return <Mic className="h-4 w-4 shrink-0" aria-hidden="true" />;
   }
   return <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />;
 }
