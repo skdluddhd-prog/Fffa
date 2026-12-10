@@ -121,15 +121,15 @@ function getPostgresClient(rawUrl: string | undefined) {
   }
 }
 
-function getNeonClient() {
+export function getNeonClient() {
   return getPostgresClient(process.env.NEON_DATABASE_URL);
 }
 
-function getSupabaseSqlClient() {
+export function getSupabaseSqlClient() {
   return getPostgresClient(process.env.SUPABASE_DATABASE_URL);
 }
 
-function getSupabaseClient(): SupabaseClient | null {
+export function getSupabaseClient(): SupabaseClient | null {
   const rawUrl = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!isRealSecret(rawUrl) || !isRealSecret(key)) return null;
@@ -406,12 +406,108 @@ async function applyCanonicalSchema(sql: NeonSqlClient): Promise<void> {
       pinged_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS owner_security_config (
+      id TEXT PRIMARY KEY,
+      owner_email TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      passcode_hash TEXT,
+      claimed_at TIMESTAMPTZ,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS ai_provider_vault (
+      id TEXT PRIMARY KEY,
+      preset_id TEXT NOT NULL,
+      provider TEXT NOT NULL CHECK (provider IN ('gemini', 'anthropic', 'openai-compatible')),
+      provider_name TEXT NOT NULL,
+      label TEXT NOT NULL,
+      base_url TEXT,
+      default_models JSONB NOT NULL DEFAULT '[]'::jsonb,
+      encrypted_key TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      auth_tag TEXT NOT NULL,
+      masked_key TEXT NOT NULL,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      last_verified_ok BOOLEAN NOT NULL DEFAULT FALSE,
+      last_status_message TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS evolve_ui_state (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL DEFAULT 1,
+      config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      updated_by TEXT NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS evolve_ui_snapshots (
+      id TEXT PRIMARY KEY,
+      version INTEGER NOT NULL,
+      summary TEXT NOT NULL,
+      config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS evolve_sandbox_modules (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      runtime TEXT NOT NULL CHECK (runtime IN ('browser-worker', 'server-sandbox')),
+      code TEXT NOT NULL,
+      input_schema JSONB NOT NULL DEFAULT '[]'::jsonb,
+      pinned_to TEXT,
+      enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      last_output JSONB,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS evolve_ast_runs (
+      id TEXT PRIMARY KEY,
+      prompt TEXT NOT NULL,
+      status TEXT NOT NULL,
+      plan_summary TEXT NOT NULL,
+      diffs_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      snapshots_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+      verification_log TEXT NOT NULL DEFAULT '',
+      playwright_spec TEXT NOT NULL DEFAULT '',
+      github_branch TEXT,
+      github_pr_url TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS ai_memory_entries (
+      id TEXT PRIMARY KEY,
+      fact TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'preference',
+      source_chat_id TEXT,
+      source_chat_title TEXT,
+      importance INTEGER NOT NULL DEFAULT 4,
+      pinned BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
 
   await sql`CREATE INDEX IF NOT EXISTS idx_webauthn_user_id ON webauthn_credentials(user_id)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_orchestration_tasks_created_at ON orchestration_tasks(created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_orchestration_tasks_status ON orchestration_tasks(status)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_task_logs_task_id ON task_logs(task_id, created_at ASC)`;
   await sql`CREATE INDEX IF NOT EXISTS idx_storage_artifacts_created_at ON storage_artifacts(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_evolve_ui_snapshots_created_at ON evolve_ui_snapshots(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_evolve_ast_runs_created_at ON evolve_ast_runs(created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_ai_memory_updated_at ON ai_memory_entries(updated_at DESC)`;
 }
 
 export async function initNeonSchema(): Promise<{

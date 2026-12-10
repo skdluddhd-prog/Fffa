@@ -1,9 +1,15 @@
 import express from 'express';
 import type {Request, Response} from 'express';
 import {
+  PROVIDER_PRESETS,
   collectConfiguredSlots,
+  detectProviderFromKeyPattern,
   formatProviderError,
+  isRealSecret,
+  resolveAndProbeApiKey,
+  validateSafeBaseUrl,
   verifySlot,
+  type ProviderKind,
   type ProviderSlotPublic,
 } from './aiProviders.ts';
 import {
@@ -19,9 +25,93 @@ import {
   type ModelTarget,
   type SpecialistTarget,
 } from './aiExecutor.ts';
-import {requireAuthIfEnrolled} from './auth/authSession.ts';
+import {requireAuthIfEnrolled, requireStrictOwnerAuth} from './auth/authSession.ts';
+import {
+  addVaultProvider,
+  buildMemoryPromptBlock,
+  clearAiMemories,
+  deleteAiMemory,
+  deleteVaultProvider,
+  extractDeterministicTurnMemories,
+  getVaultRecordById,
+  listAiMemoriesSync,
+  listVaultProvidersPublic,
+  updateAiMemory,
+  updateVaultProvider,
+  upsertAiMemory,
+  type AiMemoryCategory,
+  type AiMemoryEntry,
+  type VaultModelSeed,
+  type VaultProviderRecord,
+} from './db/evolveStore.ts';
+import {decryptSecret} from './security/vaultCrypto.ts';
 
 let cachedVerification: {timestamp: number; results: ProviderSlotPublic[]} | null = null;
+
+export function invalidateProviderVerificationCache(): void {
+  cachedVerification = null;
+}
+
+function parseCustomModelSeeds(raw: unknown): VaultModelSeed[] {
+  let ids: string[] = [];
+  if (typeof raw === 'string') {
+    ids = raw
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else if (Array.isArray(raw)) {
+    ids = raw
+      .filter((x): x is string => typeof x === 'string')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  const unique = Array.from(new Set(ids)).slice(0, 12);
+  return unique.map((id) => ({
+    id: id.slice(0, 120),
+    label: id.slice(0, 120),
+    description: 'Custom model ID configured in AI Key Vault',
+    supportsThinking: false,
+    supportsSearch: false,
+    supportsImages: true,
+  }));
+}
+
+function mergeSeedModels(customSeeds: VaultModelSeed[], presetModels: VaultModelSeed[]): VaultModelSeed[] {
+  const map = new Map<string, VaultModelSeed>();
+  for (const m of customSeeds) {
+    map.set(m.id, m);
+  }
+  for (const m of presetModels) {
+    if (!map.has(m.id)) {
+      map.set(m.id, m);
+    }
+  }
+  return Array.from(map.values());
+}
+
+async function verifyVaultRecordLive(
+  rec: VaultProviderRecord,
+  plainKey: string,
+): Promise<{ok: boolean; statusMessage: string; verification: ProviderSlotPublic}> {
+  const preset = PROVIDER_PRESETS.find((p) => p.presetId === rec.presetId);
+  const slotResult = await verifySlot({
+    slotId: rec.id,
+    label: rec.label,
+    provider: rec.provider,
+    providerName: rec.providerName,
+    envVar: `Vault · ${rec.maskedKey}`,
+    apiKey: plainKey,
+    baseUrl: rec.baseUrl ?? preset?.baseUrl ?? undefined,
+    isDefault: false,
+    defaultModels:
+      rec.defaultModels.length > 0 ? rec.defaultModels : preset?.defaultModels ?? [],
+  });
+  return {
+    ok: slotResult.verified,
+    statusMessage: slotResult.statusMessage,
+    verification: slotResult,
+  };
+}
 const VALID_PARTICIPATION = new Set<DebateParticipationType>([
   'active',
   'targeted',
@@ -150,6 +240,429 @@ aiRouter.post('/verify', requireAuthIfEnrolled, async (_req: Request, res: Respo
   res.json({providers: results});
 });
 
+aiRouter.get('/vault/presets', (_req: Request, res: Response) => {
+  res.json({presets: PROVIDER_PRESETS});
+});
+
+aiRouter.get('/vault', requireAuthIfEnrolled, (_req: Request, res: Response) => {
+  res.json({keys: listVaultProvidersPublic()});
+});
+
+aiRouter.post('/vault/detect', requireStrictOwnerAuth, (req: Request, res: Response) => {
+  const body = req.body as {apiKey?: unknown; baseUrl?: unknown};
+  const rawKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
+  const rawUrl = typeof body?.baseUrl === 'string' ? body.baseUrl.trim() : '';
+  if (rawKey.length < 4 && !rawUrl) {
+    res.status(400).json({error: 'Provide at least 4 key characters or a baseUrl.'});
+    return;
+  }
+  const detected = detectProviderFromKeyPattern(rawKey, rawUrl || null);
+  res.json({detected});
+});
+
+aiRouter.post('/vault', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+  const body = req.body as {
+    presetId?: unknown;
+    providerKind?: unknown;
+    label?: unknown;
+    providerName?: unknown;
+    apiKey?: unknown;
+    baseUrl?: unknown;
+    customModels?: unknown;
+  };
+
+  const rawKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
+  if (!isRealSecret(rawKey) || rawKey.length < 6 || rawKey.length > 500) {
+    res.status(400).json({error: 'Valid API key (6-500 characters) is required.'});
+    return;
+  }
+
+  const requestedPresetId =
+    typeof body?.presetId === 'string' && body.presetId.trim()
+      ? body.presetId.trim().toLowerCase()
+      : 'auto';
+  if (
+    requestedPresetId !== 'auto' &&
+    !PROVIDER_PRESETS.some((p) => p.presetId === requestedPresetId)
+  ) {
+    res.status(400).json({error: `Unsupported provider preset "${requestedPresetId}".`});
+    return;
+  }
+
+  const rawKind = typeof body?.providerKind === 'string' ? body.providerKind.trim() : '';
+  const explicitKind: ProviderKind | undefined =
+    rawKind === 'openai-compatible' || rawKind === 'anthropic' || rawKind === 'gemini'
+      ? rawKind
+      : undefined;
+
+  const customUrl = typeof body?.baseUrl === 'string' ? body.baseUrl.trim() : '';
+  if (customUrl) {
+    const safeCheck = validateSafeBaseUrl(customUrl);
+    if (!safeCheck) {
+      res.status(400).json({
+        error:
+          'Invalid Base URL. Must be a public HTTPS endpoint (private/loopback/metadata IPs and plain HTTP are blocked).',
+      });
+      return;
+    }
+  }
+
+  const resolved = await resolveAndProbeApiKey({
+    apiKey: rawKey,
+    presetId: requestedPresetId,
+    providerKind: explicitKind,
+    providerName: typeof body?.providerName === 'string' ? body.providerName.trim() : undefined,
+    baseUrl: customUrl || undefined,
+  });
+
+  if (resolved.provider === 'openai-compatible' && !resolved.baseUrl) {
+    res.status(400).json({
+      error: 'An HTTPS Base URL is required for Custom OpenAI-Compatible providers.',
+    });
+    return;
+  }
+
+  const existingCount = listVaultProvidersPublic().filter(
+    (k) => k.presetId === resolved.presetId && k.providerName === resolved.providerName,
+  ).length;
+  const label =
+    typeof body?.label === 'string' && body.label.trim()
+      ? body.label.trim().slice(0, 80)
+      : existingCount === 0
+        ? `${resolved.providerName} (Vault)`
+        : `${resolved.providerName} #${existingCount + 1}`;
+
+  const customSeeds = parseCustomModelSeeds(body?.customModels);
+  const initialModels = mergeSeedModels(customSeeds, resolved.defaultModels);
+
+  try {
+    const created = await addVaultProvider({
+      presetId: resolved.presetId,
+      provider: resolved.provider,
+      providerName: resolved.providerName,
+      label,
+      baseUrl: resolved.baseUrl,
+      defaultModels: initialModels,
+      apiKey: rawKey,
+    });
+
+    const verified = resolved.verification
+      ? {
+          ok: resolved.verification.verified,
+          statusMessage: resolved.verification.statusMessage,
+          verification: resolved.verification,
+        }
+      : await verifyVaultRecordLive(created, rawKey);
+
+    const discoveredModels =
+      verified.verification.models.length > 0
+        ? mergeSeedModels(customSeeds, verified.verification.models)
+        : initialModels;
+
+    await updateVaultProvider(created.id, {
+      defaultModels: discoveredModels,
+      lastVerifiedOk: verified.ok,
+      lastStatusMessage: verified.ok
+        ? `Ready (${resolved.detectedBy}) · ${discoveredModels.length} model${discoveredModels.length === 1 ? '' : 's'}`
+        : `${verified.statusMessage} (${resolved.detectedBy})`,
+    });
+    invalidateProviderVerificationCache();
+
+    const updatedPublic = listVaultProvidersPublic().find((k) => k.id === created.id);
+    res.status(201).json({
+      entry: updatedPublic,
+      verification: verified.verification,
+      detectedBy: resolved.detectedBy,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to store AI key in vault.',
+    });
+  }
+});
+
+aiRouter.patch('/vault/:id', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const existing = getVaultRecordById(id);
+  if (!existing) {
+    res.status(404).json({error: 'Vault key entry not found.'});
+    return;
+  }
+
+  const body = req.body as {
+    label?: unknown;
+    enabled?: unknown;
+    newApiKey?: unknown;
+    baseUrl?: unknown;
+    customModels?: unknown;
+  };
+
+  let nextBaseUrl = existing.baseUrl;
+  if (typeof body?.baseUrl === 'string') {
+    const trimmedUrl = body.baseUrl.trim();
+    if (trimmedUrl) {
+      const safe = validateSafeBaseUrl(trimmedUrl);
+      if (!safe) {
+        res.status(400).json({
+          error:
+            'Invalid Base URL. Must be a public HTTPS endpoint (private/loopback IPs and plain HTTP are blocked).',
+        });
+        return;
+      }
+      nextBaseUrl = safe;
+    } else if (existing.provider !== 'openai-compatible') {
+      nextBaseUrl = null;
+    }
+  }
+
+  let nextNewKey: string | undefined;
+  if (typeof body?.newApiKey === 'string' && body.newApiKey.trim()) {
+    const candidate = body.newApiKey.trim();
+    if (!isRealSecret(candidate) || candidate.length < 6 || candidate.length > 500) {
+      res.status(400).json({error: 'Replacement API key must be 6-500 characters.'});
+      return;
+    }
+    nextNewKey = candidate;
+  }
+
+  const preset = PROVIDER_PRESETS.find((p) => p.presetId === existing.presetId);
+  const nextModels =
+    body?.customModels !== undefined
+      ? mergeSeedModels(parseCustomModelSeeds(body.customModels), preset?.defaultModels ?? [])
+      : undefined;
+
+  const updated = await updateVaultProvider(id, {
+    label: typeof body?.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 80) : undefined,
+    enabled: typeof body?.enabled === 'boolean' ? body.enabled : undefined,
+    baseUrl: nextBaseUrl,
+    defaultModels: nextModels,
+    newApiKey: nextNewKey,
+  });
+  if (!updated) {
+    res.status(404).json({error: 'Vault key entry not found.'});
+    return;
+  }
+
+  const plain = nextNewKey ?? decryptSecret(updated.encryptedKey, updated.iv, updated.authTag);
+  let verification: ProviderSlotPublic | null = null;
+  if (plain && updated.enabled && (nextNewKey || body?.baseUrl !== undefined || body?.enabled === true)) {
+    const verified = await verifyVaultRecordLive(updated, plain);
+    verification = verified.verification;
+    await updateVaultProvider(id, {
+      lastVerifiedOk: verified.ok,
+      lastStatusMessage: verified.statusMessage,
+    });
+  }
+
+  invalidateProviderVerificationCache();
+  const entry = listVaultProvidersPublic().find((k) => k.id === id);
+  res.json({entry, verification});
+});
+
+aiRouter.post('/vault/:id/verify', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const existing = getVaultRecordById(id);
+  if (!existing) {
+    res.status(404).json({error: 'Vault key entry not found.'});
+    return;
+  }
+  const plain = decryptSecret(existing.encryptedKey, existing.iv, existing.authTag);
+  if (!plain) {
+    res.status(400).json({
+      error: 'Unable to decrypt key with the current signing secret. Re-enter this API key.',
+    });
+    return;
+  }
+
+  const verified = await verifyVaultRecordLive(existing, plain);
+  await updateVaultProvider(id, {
+    lastVerifiedOk: verified.ok,
+    lastStatusMessage: verified.statusMessage,
+  });
+  invalidateProviderVerificationCache();
+  const entry = listVaultProvidersPublic().find((k) => k.id === id);
+  res.json({entry, verification: verified.verification});
+});
+
+aiRouter.delete('/vault/:id', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const deleted = await deleteVaultProvider(id);
+  if (!deleted) {
+    res.status(404).json({error: 'Vault key entry not found.'});
+    return;
+  }
+  invalidateProviderVerificationCache();
+  res.json({deleted: true});
+});
+
+// --- Cross-Chat Persistent AI Memory API ---
+
+aiRouter.get('/memory', requireAuthIfEnrolled, (_req: Request, res: Response) => {
+  const memories = listAiMemoriesSync();
+  res.json({memories, total: memories.length});
+});
+
+aiRouter.post('/memory', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const body = req.body as {
+    fact?: unknown;
+    category?: unknown;
+    importance?: unknown;
+    pinned?: unknown;
+    sourceChatId?: unknown;
+    sourceChatTitle?: unknown;
+  };
+  const rawFact = typeof body?.fact === 'string' ? body.fact.trim() : '';
+  if (rawFact.length < 4) {
+    res.status(400).json({error: 'Memory fact must be at least 4 characters.'});
+    return;
+  }
+  const entry = await upsertAiMemory({
+    fact: rawFact,
+    category: typeof body?.category === 'string' ? (body.category as AiMemoryCategory) : 'preference',
+    importance: typeof body?.importance === 'number' ? body.importance : 4,
+    pinned: body?.pinned !== undefined ? Boolean(body.pinned) : true,
+    sourceChatId: typeof body?.sourceChatId === 'string' ? body.sourceChatId : null,
+    sourceChatTitle: typeof body?.sourceChatTitle === 'string' ? body.sourceChatTitle : 'Pinned Note',
+  });
+  res.status(201).json({memory: entry});
+});
+
+aiRouter.patch('/memory/:id', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const body = req.body as {
+    fact?: unknown;
+    category?: unknown;
+    importance?: unknown;
+    pinned?: unknown;
+  };
+  const updated = await updateAiMemory(id, {
+    fact: typeof body?.fact === 'string' ? body.fact : undefined,
+    category: typeof body?.category === 'string' ? (body.category as AiMemoryCategory) : undefined,
+    importance: typeof body?.importance === 'number' ? body.importance : undefined,
+    pinned: typeof body?.pinned === 'boolean' ? body.pinned : undefined,
+  });
+  if (!updated) {
+    res.status(404).json({error: 'Memory entry not found.'});
+    return;
+  }
+  res.json({memory: updated});
+});
+
+aiRouter.delete('/memory/:id', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const removed = await deleteAiMemory(id);
+  if (!removed) {
+    res.status(404).json({error: 'Memory entry not found.'});
+    return;
+  }
+  res.json({deleted: true});
+});
+
+aiRouter.delete('/memory', requireAuthIfEnrolled, async (_req: Request, res: Response) => {
+  await clearAiMemories();
+  res.json({cleared: true});
+});
+
+function composeSystemWithMemory(params: {
+  baseSystem?: string;
+  messages: IncomingMessage[];
+  useMemory?: boolean;
+  sessionId?: string;
+}): {systemInstruction?: string; memoriesUsed: AiMemoryEntry[]} {
+  if (params.useMemory === false) {
+    return {systemInstruction: params.baseSystem, memoriesUsed: []};
+  }
+  const lastUserText = [...params.messages].reverse().find((m) => m.role === 'user')?.text ?? '';
+  const {block, memoriesUsed} = buildMemoryPromptBlock(lastUserText, params.sessionId);
+  if (!block) {
+    return {systemInstruction: params.baseSystem, memoriesUsed: []};
+  }
+  const merged = params.baseSystem?.trim()
+    ? `${block}\n\n${params.baseSystem.trim()}`
+    : block;
+  return {systemInstruction: merged, memoriesUsed};
+}
+
+function scheduleBackgroundMemoryExtraction(params: {
+  enabled: boolean;
+  messages: IncomingMessage[];
+  assistantText: string;
+  sessionId?: string;
+  sessionTitle?: string;
+  slotId?: string;
+  model?: string;
+}) {
+  if (!params.enabled || !params.assistantText.trim()) return;
+  const lastUserText = [...params.messages].reverse().find((m) => m.role === 'user')?.text ?? '';
+  if (!lastUserText.trim()) return;
+
+  setImmediate(() => {
+    void (async () => {
+      try {
+        const deterministic = extractDeterministicTurnMemories({
+          userText: lastUserText,
+          assistantText: params.assistantText,
+          sessionId: params.sessionId,
+          sessionTitle: params.sessionTitle,
+        });
+        for (const item of deterministic) {
+          await upsertAiMemory({
+            ...item,
+            sourceChatId: params.sessionId ?? null,
+            sourceChatTitle: params.sessionTitle ?? null,
+          });
+        }
+
+        // Also run subtle LLM memory extraction if conversation turn was substantive and a fast slot exists
+        if (lastUserText.length >= 24) {
+          const slots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
+          const slot = slots.find((s) => s.slotId === params.slotId) ?? slots[0];
+          if (slot) {
+            const fastModel =
+              slot.provider === 'gemini'
+                ? 'gemini-3.5-flash-lite'
+                : slot.defaultModels[0]?.id || params.model || 'gpt-4.1-mini';
+            const extractPrompt = `Extract at most 2 durable long-term facts useful in FUTURE chats from this turn (user identity/name, stable preferences, active project/tech stack, key decision). Ignore transient questions. Return ONLY JSON array of objects: [{"fact":"concise 1-sentence fact","category":"preference|project|person|decision","importance":1..5}]. Return [] if none.
+
+User: ${lastUserText.slice(0, 800)}
+Assistant: ${params.assistantText.slice(0, 800)}`;
+
+            const res = await runModelOnce({
+              slotId: slot.slotId,
+              model: fastModel,
+              messages: [{role: 'user', text: extractPrompt}],
+              thinkingLevel: 'MINIMAL',
+            });
+            const match = res.text.match(/\[[\s\S]*\]/);
+            if (match) {
+              const parsed = JSON.parse(match[0]) as Array<{
+                fact?: string;
+                category?: string;
+                importance?: number;
+              }>;
+              if (Array.isArray(parsed)) {
+                for (const item of parsed.slice(0, 2)) {
+                  if (item?.fact && typeof item.fact === 'string' && item.fact.trim().length >= 6) {
+                    await upsertAiMemory({
+                      fact: item.fact,
+                      category: (item.category as AiMemoryCategory) || 'project',
+                      importance: Number(item.importance ?? 4),
+                      sourceChatId: params.sessionId ?? null,
+                      sourceChatTitle: params.sessionTitle ?? null,
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Non-fatal background memory extraction
+      }
+    })();
+  });
+}
+
 aiRouter.post('/chat', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const body = req.body as {
     slotId?: string;
@@ -157,6 +670,10 @@ aiRouter.post('/chat', requireAuthIfEnrolled, async (req: Request, res: Response
     systemInstruction?: string;
     thinkingLevel?: string;
     enableSearch?: boolean;
+    verifyAccuracy?: boolean;
+    useMemory?: boolean;
+    sessionId?: string;
+    sessionTitle?: string;
     messages?: unknown;
   };
 
@@ -173,29 +690,57 @@ aiRouter.post('/chat', requireAuthIfEnrolled, async (req: Request, res: Response
     if (!targetSlot || !targetSlot.apiKey) {
       sendEvent({
         type: 'error',
-        error:
-          'No API key is configured for this provider. Set GEMINI_API_KEY (or provider key) in Settings > Secrets.',
+        error: 'No API key is configured for this provider. Open AI Key Vault to add a key.',
       });
       res.end();
       return;
+    }
+
+    const {systemInstruction, memoriesUsed} = composeSystemWithMemory({
+      baseSystem: body.systemInstruction,
+      messages,
+      useMemory: body.useMemory,
+      sessionId: body.sessionId,
+    });
+    if (memoriesUsed.length > 0) {
+      sendEvent({
+        type: 'memory_context',
+        count: memoriesUsed.length,
+        memories: memoriesUsed.map((m) => ({id: m.id, fact: m.fact, category: m.category})),
+      });
     }
 
     const result = await runModelStream({
       slotId: targetSlot.slotId,
       model: body.model || targetSlot.defaultModels[0]?.id || 'gemini-4-hydrogen',
       messages,
-      systemInstruction: body.systemInstruction,
+      systemInstruction,
       thinkingLevel: body.thinkingLevel,
       enableSearch: body.enableSearch,
+      verifyAccuracy: body.verifyAccuracy,
       abortSignal,
       onDelta: (text) => sendEvent({type: 'delta', text}),
+      onThinkingDelta: (text) => sendEvent({type: 'thinking_delta', text}),
     });
 
     if (result.sources.length > 0) {
       sendEvent({type: 'sources', sources: result.sources});
     }
+    sendEvent({type: 'metrics', ...result.metrics, memoryCount: memoriesUsed.length});
     sendEvent({type: 'done'});
     res.end();
+
+    if (!abortSignal.aborted) {
+      scheduleBackgroundMemoryExtraction({
+        enabled: body.useMemory !== false,
+        messages,
+        assistantText: result.text,
+        sessionId: body.sessionId,
+        sessionTitle: body.sessionTitle,
+        slotId: targetSlot.slotId,
+        model: body.model,
+      });
+    }
   } catch (error) {
     sendEvent({type: 'error', error: formatProviderError(error)});
     res.end();
@@ -210,6 +755,10 @@ aiRouter.post('/orchestrate', requireAuthIfEnrolled, async (req: Request, res: R
     systemInstruction?: string;
     thinkingLevel?: string;
     enableSearch?: boolean;
+    verifyAccuracy?: boolean;
+    useMemory?: boolean;
+    sessionId?: string;
+    sessionTitle?: string;
     messages?: unknown;
   };
 
@@ -226,7 +775,7 @@ aiRouter.post('/orchestrate', requireAuthIfEnrolled, async (req: Request, res: R
     if (slots.length === 0) {
       sendEvent({
         type: 'error',
-        error: 'No active API keys configured in Settings > Secrets.',
+        error: 'No active API keys configured. Open AI Key Vault to add any AI key.',
       });
       res.end();
       return;
@@ -241,20 +790,47 @@ aiRouter.post('/orchestrate', requireAuthIfEnrolled, async (req: Request, res: R
           label: `${defaultSlot.providerName}`,
         };
 
-    await executeKingOrchestration({
+    const {systemInstruction, memoriesUsed} = composeSystemWithMemory({
+      baseSystem: body.systemInstruction,
+      messages,
+      useMemory: body.useMemory,
+      sessionId: body.sessionId,
+    });
+    if (memoriesUsed.length > 0) {
+      sendEvent({
+        type: 'memory_context',
+        count: memoriesUsed.length,
+        memories: memoriesUsed.map((m) => ({id: m.id, fact: m.fact, category: m.category})),
+      });
+    }
+
+    const out = await executeKingOrchestration({
       kingTarget,
       fallbackTargets: Array.isArray(body.fallbackTargets) ? body.fallbackTargets.slice(0, 12) : [],
       specialists: Array.isArray(body.specialists) ? body.specialists.slice(0, 12) : [],
       messages,
-      systemInstruction: body.systemInstruction,
+      systemInstruction,
       thinkingLevel: body.thinkingLevel,
       enableSearch: body.enableSearch,
+      verifyAccuracy: body.verifyAccuracy,
       abortSignal,
       emit: sendEvent,
     });
 
     sendEvent({type: 'done'});
     res.end();
+
+    if (!abortSignal.aborted) {
+      scheduleBackgroundMemoryExtraction({
+        enabled: body.useMemory !== false,
+        messages,
+        assistantText: out.finalText,
+        sessionId: body.sessionId,
+        sessionTitle: body.sessionTitle,
+        slotId: kingTarget.slotId,
+        model: kingTarget.model,
+      });
+    }
   } catch (error) {
     sendEvent({type: 'error', error: formatProviderError(error)});
     res.end();
@@ -270,6 +846,10 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
     systemInstruction?: string;
     thinkingLevel?: string;
     enableSearch?: boolean;
+    verifyAccuracy?: boolean;
+    useMemory?: boolean;
+    sessionId?: string;
+    sessionTitle?: string;
     messages?: unknown;
   };
 
@@ -288,6 +868,20 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
   const {sendEvent, abortSignal} = initSse(res);
 
   try {
+    const {systemInstruction, memoriesUsed} = composeSystemWithMemory({
+      baseSystem: body.systemInstruction,
+      messages,
+      useMemory: body.useMemory,
+      sessionId: body.sessionId,
+    });
+    if (memoriesUsed.length > 0) {
+      sendEvent({
+        type: 'memory_context',
+        count: memoriesUsed.length,
+        memories: memoriesUsed.map((m) => ({id: m.id, fact: m.fact, category: m.category})),
+      });
+    }
+
     const slots = collectConfiguredSlots();
     const results = await Promise.all(
       boundedTargets.map(async (target) => {
@@ -298,9 +892,10 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
             slotId: target.slotId,
             model: target.model,
             messages,
-            systemInstruction: body.systemInstruction,
+            systemInstruction,
             thinkingLevel: body.thinkingLevel,
             enableSearch: body.enableSearch,
+            verifyAccuracy: body.verifyAccuracy,
             abortSignal,
           });
           const item = {
@@ -328,6 +923,7 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
       }),
     );
 
+    let finalSummaryText = results.find((r) => r.ok)?.text ?? '';
     if (!abortSignal.aborted && body.synthesizeWithKing && body.kingTarget) {
       sendEvent({
         type: 'king_status',
@@ -350,15 +946,18 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
             text: `Original Prompt: ${lastUserText}\n\nParallel AI Outputs:\n${councilReport}\n\nSynthesize the strongest, most accurate combined answer.`,
           },
         ],
-        systemInstruction: body.systemInstruction,
+        systemInstruction,
         thinkingLevel: body.thinkingLevel,
         enableSearch: body.enableSearch,
+        verifyAccuracy: body.verifyAccuracy,
         stream: true,
         abortSignal,
         onDelta: (text) => sendEvent({type: 'delta', text}),
+        onThinkingDelta: (text) => sendEvent({type: 'thinking_delta', text}),
         onFailover: (ev) => sendEvent({type: 'failover', ...ev}),
       });
 
+      finalSummaryText = kingSynth.text || finalSummaryText;
       if (kingSynth.sources.length > 0) {
         sendEvent({type: 'sources', sources: kingSynth.sources});
       }
@@ -366,11 +965,23 @@ aiRouter.post('/council', requireAuthIfEnrolled, async (req: Request, res: Respo
         type: 'king_complete',
         usedKing: kingSynth.usedTarget,
         failovers: kingSynth.failovers,
+        metrics: kingSynth.metrics,
       });
     }
 
     sendEvent({type: 'done'});
     res.end();
+
+    if (!abortSignal.aborted) {
+      scheduleBackgroundMemoryExtraction({
+        enabled: body.useMemory !== false,
+        messages,
+        assistantText: finalSummaryText,
+        sessionId: body.sessionId,
+        sessionTitle: body.sessionTitle,
+        slotId: body.kingTarget?.slotId,
+      });
+    }
   } catch (error) {
     sendEvent({type: 'error', error: formatProviderError(error)});
     res.end();
@@ -385,6 +996,10 @@ aiRouter.post('/debate', requireAuthIfEnrolled, async (req: Request, res: Respon
     systemInstruction?: string;
     thinkingLevel?: string;
     enableSearch?: boolean;
+    verifyAccuracy?: boolean;
+    useMemory?: boolean;
+    sessionId?: string;
+    sessionTitle?: string;
     messages?: unknown;
   };
 
@@ -403,20 +1018,46 @@ aiRouter.post('/debate', requireAuthIfEnrolled, async (req: Request, res: Respon
   const {sendEvent, abortSignal} = initSse(res);
 
   try {
-    await executeDebateOrchestration({
+    const {systemInstruction, memoriesUsed} = composeSystemWithMemory({
+      baseSystem: body.systemInstruction,
+      messages,
+      useMemory: body.useMemory,
+      sessionId: body.sessionId,
+    });
+    if (memoriesUsed.length > 0) {
+      sendEvent({
+        type: 'memory_context',
+        count: memoriesUsed.length,
+        memories: memoriesUsed.map((m) => ({id: m.id, fact: m.fact, category: m.category})),
+      });
+    }
+
+    const out = await executeDebateOrchestration({
       debateConfig,
       kingTarget: body.kingTarget,
       fallbackTargets: Array.isArray(body.fallbackTargets) ? body.fallbackTargets.slice(0, 12) : [],
       messages,
-      systemInstruction: body.systemInstruction,
+      systemInstruction,
       thinkingLevel: body.thinkingLevel,
       enableSearch: body.enableSearch,
+      verifyAccuracy: body.verifyAccuracy,
       abortSignal,
       emit: sendEvent,
     });
 
     sendEvent({type: 'done'});
     res.end();
+
+    if (!abortSignal.aborted) {
+      scheduleBackgroundMemoryExtraction({
+        enabled: body.useMemory !== false,
+        messages,
+        assistantText: out.finalText,
+        sessionId: body.sessionId,
+        sessionTitle: body.sessionTitle,
+        slotId: body.kingTarget?.slotId,
+      });
+    }
   } catch (error) {
     sendEvent({type: 'error', error: formatProviderError(error)});
     res.end();

@@ -25,10 +25,15 @@ import {
   Scale,
   Volume2,
   VolumeX,
+  KeyRound,
+  Brain,
+  Pin,
+  ShieldCheck,
 } from 'lucide-react';
 import type {AppModuleProps} from '@/src/core/types';
 import {useAuth} from '@/src/core/authContext';
 import type {
+  AiMemoryItem,
   AiProviderSlot,
   ChatAttachment,
   ChatMessage,
@@ -36,9 +41,11 @@ import type {
   CouncilResultItem,
   DebateTurnItem,
   EnsembleConfig,
+  ExecutionMetrics,
   ExecutionMode,
   FailoverEvent,
   GroundingSource,
+  RecalledMemoryRef,
   SpecialistTraceItem,
   ThinkingPreset,
 } from './types';
@@ -120,15 +127,29 @@ function voiceSettingsForPersona(persona?: string): {pitch: number; rate: number
 }
 
 export function AiStudioModule({onNavigate}: AppModuleProps) {
-  const {authenticated, lockedByPasskey, token, getAuthHeaders} = useAuth();
+  const {authenticated, loading: authLoading, lockedByPasskey, token, getAuthHeaders} = useAuth();
   const [providers, setProviders] = useState<AiProviderSlot[]>([]);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
 
+  const [memories, setMemories] = useState<AiMemoryItem[]>([]);
+  const [memoryModalOpen, setMemoryModalOpen] = useState(false);
+  const [newMemoryFact, setNewMemoryFact] = useState('');
+  const [newMemoryCategory, setNewMemoryCategory] = useState<'preference' | 'project' | 'decision' | 'person'>('preference');
+  const [memoryBusy, setMemoryBusy] = useState(false);
+
   const [ensembleConfig, setEnsembleConfig] = useState<EnsembleConfig>(() =>
     loadEnsembleConfig(),
   );
+  const [quickKeyModalOpen, setQuickKeyModalOpen] = useState(false);
+  const [quickKeyInput, setQuickKeyInput] = useState('');
+  const [quickKeyBusy, setQuickKeyBusy] = useState(false);
+  const [quickKeyError, setQuickKeyError] = useState<string | null>(null);
+  const [quickKeyNotice, setQuickKeyNotice] = useState<string | null>(null);
   const [ensembleModalOpen, setEnsembleModalOpen] = useState(false);
+  const [modalTabOverride, setModalTabOverride] = useState<
+    'king' | 'specialists' | 'council' | 'debate' | 'providers' | null
+  >(null);
 
   const [sessions, setSessions] = useState<ChatSession[]>(() => loadChatSessions());
   const [activeSessionId, setActiveSessionId] = useState<string>(
@@ -148,6 +169,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [expandedTraces, setExpandedTraces] = useState<Record<string, boolean>>({});
+  const [expandedThinking, setExpandedThinking] = useState<Record<string, boolean>>({});
+  const [expandedMemories, setExpandedMemories] = useState<Record<string, boolean>>({});
   const [expandedDebates, setExpandedDebates] = useState<Record<string, boolean>>({});
   const [liveDebateSeats, setLiveDebateSeats] = useState<Record<string, LiveDebateSeatProgress[]>>(
     {},
@@ -235,7 +258,141 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
     );
   };
 
+  const fetchMemories = async () => {
+    if (authLoading || (lockedByPasskey && !authenticated)) {
+      setMemories([]);
+      return;
+    }
+    try {
+      const resp = await fetch('/api/ai/memory', {headers: getAuthHeaders()});
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {memories?: AiMemoryItem[]};
+      setMemories(Array.isArray(data.memories) ? data.memories : []);
+    } catch {
+      // Non-fatal memory list error
+    }
+  };
+
+  const handleAddMemory = async () => {
+    const trimmed = newMemoryFact.trim();
+    if (trimmed.length < 4 || memoryBusy) return;
+    setMemoryBusy(true);
+    try {
+      const resp = await fetch('/api/ai/memory', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({
+          fact: trimmed,
+          category: newMemoryCategory,
+          pinned: true,
+          sourceChatId: activeSession.id,
+          sourceChatTitle: activeSession.title,
+        }),
+      });
+      if (resp.ok) {
+        setNewMemoryFact('');
+        await fetchMemories();
+      }
+    } finally {
+      setMemoryBusy(false);
+    }
+  };
+
+  const handleTogglePinMemory = async (item: AiMemoryItem) => {
+    setMemoryBusy(true);
+    try {
+      await fetch(`/api/ai/memory/${encodeURIComponent(item.id)}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({pinned: !item.pinned}),
+      });
+      await fetchMemories();
+    } finally {
+      setMemoryBusy(false);
+    }
+  };
+
+  const handleDeleteMemory = async (id: string) => {
+    setMemoryBusy(true);
+    try {
+      await fetch(`/api/ai/memory/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      await fetchMemories();
+    } finally {
+      setMemoryBusy(false);
+    }
+  };
+
+  const handleClearMemories = async () => {
+    setMemoryBusy(true);
+    try {
+      await fetch('/api/ai/memory', {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      setMemories([]);
+    } finally {
+      setMemoryBusy(false);
+    }
+  };
+
+  const handleQuickConnectKey = async () => {
+    const clean = quickKeyInput.trim();
+    if (clean.length < 6) {
+      setQuickKeyError('Paste a valid API key (minimum 6 characters).');
+      return;
+    }
+    setQuickKeyBusy(true);
+    setQuickKeyError(null);
+    setQuickKeyNotice(null);
+    try {
+      const resp = await fetch('/api/ai/vault', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({apiKey: clean}),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        entry?: {
+          id: string;
+          label: string;
+          providerName: string;
+          lastStatusMessage: string;
+          defaultModels: Array<{id: string; label: string}>;
+        };
+        error?: string;
+      };
+      if (!resp.ok || !data.entry) {
+        throw new Error(data.error || 'Failed to save API key.');
+      }
+      setQuickKeyNotice(
+        `✓ ${data.entry.label} connected! ${data.entry.defaultModels.length} models ready.`,
+      );
+      setQuickKeyInput('');
+      await fetchProviders(true);
+      if (data.entry.defaultModels?.[0]?.id) {
+        updateActiveSession({
+          slotId: data.entry.id,
+          model: data.entry.defaultModels[0].id,
+        });
+      }
+      setTimeout(() => {
+        setQuickKeyModalOpen(false);
+        setQuickKeyNotice(null);
+      }, 1000);
+    } catch (err) {
+      setQuickKeyError(err instanceof Error ? err.message : 'Error connecting API key.');
+    } finally {
+      setQuickKeyBusy(false);
+    }
+  };
+
   const fetchProviders = async (forceRefresh = false) => {
+    if (authLoading) {
+      setProvidersLoading(false);
+      return;
+    }
     setProvidersLoading(true);
     setProvidersError(null);
     try {
@@ -275,7 +432,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
   useEffect(() => {
     void fetchProviders(false);
-  }, [authenticated, token]);
+    void fetchMemories();
+  }, [authLoading, authenticated, lockedByPasskey, token]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({behavior: 'smooth'});
@@ -432,6 +590,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
             systemInstruction: targetSession.systemInstruction,
             thinkingLevel: targetSession.thinkingLevel,
             enableSearch: targetSession.enableSearch,
+            useMemory: targetSession.useMemory,
+            verifyAccuracy: targetSession.verifyAccuracy,
+            sessionId: targetSession.id,
+            sessionTitle: targetSession.title,
             messages: serializedMessages,
           }
         : mode === 'council'
@@ -446,6 +608,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               systemInstruction: targetSession.systemInstruction,
               thinkingLevel: targetSession.thinkingLevel,
               enableSearch: targetSession.enableSearch,
+              useMemory: targetSession.useMemory,
+              verifyAccuracy: targetSession.verifyAccuracy,
+              sessionId: targetSession.id,
+              sessionTitle: targetSession.title,
               messages: serializedMessages,
             }
           : mode === 'debate'
@@ -456,6 +622,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 systemInstruction: targetSession.systemInstruction,
                 thinkingLevel: targetSession.thinkingLevel,
                 enableSearch: targetSession.enableSearch,
+                useMemory: targetSession.useMemory,
+                verifyAccuracy: targetSession.verifyAccuracy,
+                sessionId: targetSession.id,
+                sessionTitle: targetSession.title,
                 messages: serializedMessages,
               }
             : {
@@ -464,6 +634,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 systemInstruction: targetSession.systemInstruction,
                 thinkingLevel: targetSession.thinkingLevel,
                 enableSearch: targetSession.enableSearch,
+                useMemory: targetSession.useMemory,
+                verifyAccuracy: targetSession.verifyAccuracy,
+                sessionId: targetSession.id,
+                sessionTitle: targetSession.title,
                 messages: serializedMessages,
               };
 
@@ -533,6 +707,12 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               failovers?: FailoverEvent[];
               result?: CouncilResultItem;
               turn?: DebateTurnItem;
+              memories?: RecalledMemoryRef[];
+              ttftMs?: number;
+              totalMs?: number;
+              thinkingUsed?: string;
+              modelUsed?: string;
+              metrics?: ExecutionMetrics;
             };
 
             if (payload.type === 'delta' && payload.text) {
@@ -540,6 +720,26 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
                 text: m.text + payload.text,
+              }));
+            } else if (payload.type === 'thinking_delta' && payload.text) {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                thinkingText: (m.thinkingText ?? '') + payload.text,
+              }));
+            } else if (payload.type === 'memory_context' && Array.isArray(payload.memories)) {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                recalledMemories: payload.memories,
+              }));
+            } else if (payload.type === 'metrics' && typeof payload.totalMs === 'number') {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                metrics: {
+                  ttftMs: payload.ttftMs ?? 0,
+                  totalMs: payload.totalMs ?? 0,
+                  thinkingUsed: payload.thinkingUsed ?? 'AUTO',
+                  modelUsed: payload.modelUsed ?? '',
+                },
               }));
             } else if (payload.type === 'sources' && Array.isArray(payload.sources)) {
               updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
@@ -597,6 +797,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   payload.usedKing?.label ||
                   payload.usedKing?.model ||
                   m.modelLabel,
+                metrics: payload.metrics ?? m.metrics,
               }));
             } else if (payload.type === 'council_result' && payload.result) {
               updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
@@ -674,6 +875,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   payload.usedJudge?.label ||
                   payload.usedJudge?.model ||
                   m.modelLabel,
+                metrics: payload.metrics ?? m.metrics,
               }));
               if (
                 mode === 'debate' &&
@@ -716,6 +918,11 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
       });
       abortRef.current = null;
       setIsStreaming(false);
+      if (!controller.signal.aborted && targetSession.useMemory !== false) {
+        window.setTimeout(() => {
+          void fetchMemories();
+        }, 900);
+      }
     }
   };
 
@@ -727,6 +934,92 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
     const targetMode = overrideMode ?? activeSession.mode;
     if (overrideMode && overrideMode !== activeSession.mode) {
       updateActiveSession({mode: overrideMode});
+    }
+
+    if (
+      !attachment &&
+      text.length >= 16 &&
+      !/\s/.test(text) &&
+      /^(?:AIza|sk-|gsk_|xai-|pplx-|csk-|fw_|nvapi-)/i.test(text)
+    ) {
+      setPromptInput('');
+      const masked = `${text.slice(0, 4)}••••${text.slice(-4)}`;
+      const userMsg: ChatMessage = {
+        id: `msg-u-${Date.now()}`,
+        role: 'user',
+        text: `🔑 Auto-Connect API Key: ${masked}`,
+        timestamp: new Date().toISOString(),
+      };
+
+      try {
+        const resp = await fetch('/api/ai/vault', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+          body: JSON.stringify({apiKey: text}),
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          entry?: {
+            id: string;
+            label: string;
+            providerName: string;
+            lastStatusMessage: string;
+            defaultModels: Array<{id: string; label: string}>;
+          };
+          error?: string;
+        };
+
+        const entry = data.entry;
+        const replyText = entry
+          ? `✨ **${entry.label} Auto-Connected & Ready!**\n\n• **Provider**: ${entry.providerName}\n• **Verification**: ${entry.lastStatusMessage}\n• **Models Ready** (${entry.defaultModels.length}): ${entry.defaultModels.map((m) => m.label).join(', ')}\n\nYour key is permanently saved and ready. You can now chat immediately!`
+          : `⚠️ Could not connect key: ${data.error || 'Please check key format'}`;
+
+        const assistantMsg: ChatMessage = {
+          id: `msg-a-${Date.now() + 1}`,
+          role: 'assistant',
+          text: replyText,
+          mode: targetMode,
+          timestamp: new Date().toISOString(),
+          modelLabel: entry?.providerName ?? 'Universal Vault',
+        };
+
+        updateSessions((prev) =>
+          prev.map((s) =>
+            s.id === activeSession.id
+              ? {
+                  ...s,
+                  messages: [...s.messages, userMsg, assistantMsg],
+                  updatedAt: new Date().toISOString(),
+                  ...(entry?.defaultModels?.[0]?.id
+                    ? {slotId: entry.id, model: entry.defaultModels[0].id}
+                    : {}),
+                }
+              : s,
+          ),
+        );
+        await fetchProviders(true);
+        return;
+      } catch (err) {
+        const assistantMsg: ChatMessage = {
+          id: `msg-a-${Date.now() + 1}`,
+          role: 'assistant',
+          text: `Failed to connect API key: ${err instanceof Error ? err.message : 'Network error'}`,
+          mode: targetMode,
+          timestamp: new Date().toISOString(),
+          modelLabel: 'Universal Vault',
+        };
+        updateSessions((prev) =>
+          prev.map((s) =>
+            s.id === activeSession.id
+              ? {
+                  ...s,
+                  messages: [...s.messages, userMsg, assistantMsg],
+                  updatedAt: new Date().toISOString(),
+                }
+              : s,
+          ),
+        );
+        return;
+      }
     }
 
     const userMsg: ChatMessage = {
@@ -854,12 +1147,15 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   };
 
   const availableThinkingOptions: {value: ThinkingPreset; label: string}[] =
+    activeSession.model === 'gemini-3.5-flash-lite' ||
     activeSession.model === 'gemini-3.1-flash-lite'
       ? [
+          {value: 'AUTO', label: 'Smart Auto'},
           {value: 'MINIMAL', label: 'Minimal'},
           {value: 'LOW', label: 'Low'},
         ]
       : [
+          {value: 'AUTO', label: 'Smart Auto'},
           {value: 'LOW', label: 'Low'},
           {value: 'MEDIUM', label: 'Medium'},
           {value: 'HIGH', label: 'High'},
@@ -875,11 +1171,12 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
         : activeSlot?.provider === 'gemini';
 
   const modalInitialTab =
-    activeSession.mode === 'debate'
+    modalTabOverride ??
+    (activeSession.mode === 'debate'
       ? 'debate'
       : activeSession.mode === 'council'
         ? 'council'
-        : 'king';
+        : 'king');
 
   return (
     <div className="flex h-[calc(100dvh-9.25rem)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs lg:h-[calc(100vh-8.5rem)] lg:min-h-[600px]">
@@ -904,8 +1201,11 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
             <button
               type="button"
-              onClick={() => setEnsembleModalOpen(true)}
-              className="inline-flex min-h-[40px] max-w-[165px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors dark:text-white sm:max-w-[220px] shrink-0"
+              onClick={() => {
+                setModalTabOverride(null);
+                setEnsembleModalOpen(true);
+              }}
+              className="inline-flex min-h-[40px] max-w-[140px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors dark:text-white sm:max-w-[200px] shrink-0"
             >
               {(
                 activeSession.mode === 'king'
@@ -945,6 +1245,36 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
             <button
               type="button"
+              onClick={() => {
+                setQuickKeyError(null);
+                setQuickKeyNotice(null);
+                setQuickKeyModalOpen(true);
+              }}
+              aria-label="Add AI key"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--k-accent)] transition-colors hover:border-[var(--k-accent)] dark:text-[var(--k-accent)] whitespace-nowrap shrink-0"
+            >
+              <Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
+              <span>Key</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void fetchMemories();
+                setMemoryModalOpen(true);
+              }}
+              aria-label="Open cross-chat memory vault"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+            >
+              <Brain className="h-3.5 w-3.5 text-[var(--k-accent)]" aria-hidden="true" />
+              <span className="hidden sm:inline">Memory</span>
+              <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF] tabular-nums">
+                ({memories.length})
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleNewChat}
               aria-label="New chat"
               className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[var(--k-surface-muted)] dark:text-white whitespace-nowrap shrink-0"
@@ -966,7 +1296,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Models &amp; Config</span>
+              <span className="hidden sm:inline">Models</span>
             </button>
           </div>
         </div>
@@ -1081,9 +1411,9 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
           <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 md:px-8 md:py-6">
             {activeSession.messages.length === 0 ? (
               <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-start py-1 sm:justify-center sm:py-6">
-                <p className="text-[11px] font-medium text-[var(--k-accent)] dark:text-[#60A5FA] sm:text-xs">
+                <p className="text-[11px] font-medium text-[var(--k-accent)] sm:text-xs">
                   Universal Multi-AI Ensemble · {verifiedCount} Verified Provider
-                  {verifiedCount === 1 ? '' : 's'}
+                  {verifiedCount === 1 ? '' : 's'} · {memories.length} Shared Memories
                 </p>
                 <h2
                   className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:mt-2 sm:text-2xl md:text-3xl"
@@ -1093,10 +1423,47 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 </h2>
                 <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF] sm:mt-2.5 sm:text-sm">
                   Your designated <strong className="font-semibold text-[#111318] dark:text-white">King AI</strong>{' '}
-                  routes sub-tasks to specialist roles, runs structured multi-round adversarial
-                  debates with Watchdog rule audits, and switches automatically to your failover
-                  chain on quota limits.
+                  adaptive-thinks fast on simple questions and deep on complex ones, recalls context
+                  across chats, and switches automatically on quota limits.
                 </p>
+
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onNavigate
+                        ? onNavigate('ai-vault')
+                        : (() => {
+                            setModalTabOverride('providers');
+                            setEnsembleModalOpen(true);
+                          })()
+                    }
+                    className={`inline-flex min-h-[42px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      verifiedCount === 0
+                        ? 'bg-[var(--k-accent)] text-white shadow-xs hover:bg-[var(--k-accent-hover)]'
+                        : 'border border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#111318] hover:border-[var(--k-accent)] dark:text-white'
+                    }`}
+                  >
+                    <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    <span>
+                      {verifiedCount === 0
+                        ? 'Paste Any AI Key in Vault'
+                        : `Manage AI Keys (${verifiedCount} ready)`}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalTabOverride(null);
+                      setEnsembleModalOpen(true);
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-4 py-2 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+                  >
+                    <Crown className="h-4 w-4 text-[var(--k-accent)]" aria-hidden="true" />
+                    <span>Configure King &amp; Ensemble</span>
+                  </button>
+                </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-6 sm:gap-3 lg:grid-cols-4">
                   {STARTER_PROMPTS.map((item) => (
@@ -1123,6 +1490,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   const isLastAssistant =
                     !isUser && idx === activeSession.messages.length - 1;
                   const tracesOpen = expandedTraces[msg.id] ?? false;
+                  const thinkingOpen = expandedThinking[msg.id] ?? false;
+                  const memoriesOpen = expandedMemories[msg.id] ?? false;
                   const debateOpen = expandedDebates[msg.id] ?? false;
                   const liveSeatsForMsg = liveDebateSeats[msg.id] ?? [];
 
@@ -1131,15 +1500,15 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       key={msg.id}
                       className={`rounded-xl border p-4 md:p-5 ${
                         isUser
-                          ? 'border-[#E4E7EC] bg-[#F6F7F9] dark:border-[#232938] dark:bg-[#161A23]'
+                          ? 'border-[var(--k-border)] bg-[var(--k-surface-muted)]'
                           : msg.isError
                             ? 'border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5]'
-                            : 'border-[#E4E7EC] bg-white dark:border-[#1E2330] dark:bg-[#0E1117]'
+                            : 'border-[var(--k-border)] bg-[var(--k-surface)]'
                       }`}
                     >
                       {/* Message Header */}
-                      <div className="mb-2.5 flex items-center justify-between gap-4">
-                        <div className="flex min-w-0 items-center gap-2 text-xs">
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                           <span className="truncate font-semibold text-[#111318] dark:text-white">
                             {isUser ? 'You' : msg.modelLabel || 'Model'}
                           </span>
@@ -1152,6 +1521,17 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                               minute: '2-digit',
                             })}
                           </span>
+                          {!isUser && msg.metrics && (
+                            <>
+                              <span aria-hidden="true" className="text-[#9CA3AF]">
+                                ·
+                              </span>
+                              <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF] tabular-nums whitespace-nowrap">
+                                {(msg.metrics.ttftMs / 1000).toFixed(2)}s TTFT ·{' '}
+                                {(msg.metrics.totalMs / 1000).toFixed(1)}s · {msg.metrics.thinkingUsed}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         {!isUser && msg.text && !msg.isError && (
@@ -1210,7 +1590,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
                       {/* Attachment Preview */}
                       {msg.attachment && msg.attachment.kind === 'image' && (
-                        <div className="mb-3 overflow-hidden rounded-lg border border-[#E4E7EC] dark:border-[#232938]">
+                        <div className="mb-3 overflow-hidden rounded-lg border border-[var(--k-border)]">
                           <img
                             src={`data:${msg.attachment.mimeType};base64,${msg.attachment.data}`}
                             alt={msg.attachment.name}
@@ -1220,7 +1600,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       )}
 
                       {msg.attachment && msg.attachment.kind === 'text' && (
-                        <div className="mb-3 rounded-lg border border-[#E4E7EC] bg-white px-3 py-2 font-mono text-xs text-[#474D59] dark:border-[#232938] dark:bg-[#11141B] dark:text-[#B4BCC8]">
+                        <div className="mb-3 rounded-lg border border-[var(--k-border)] bg-white px-3 py-2 font-mono text-xs text-[#474D59] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8]">
                           Attached Document: {msg.attachment.name}
                         </div>
                       )}
@@ -1237,15 +1617,85 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         </div>
                       )}
 
+                      {/* Cross-Chat Memory Recall Trace */}
+                      {!isUser && msg.recalledMemories && msg.recalledMemories.length > 0 && (
+                        <div className="mb-2.5 border-b border-[var(--k-border)] pb-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedMemories((prev) => ({
+                                ...prev,
+                                [msg.id]: !memoriesOpen,
+                              }))
+                            }
+                            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--k-accent)] hover:underline"
+                          >
+                            <Brain className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              Recalled {msg.recalledMemories.length} cross-chat memor
+                              {msg.recalledMemories.length === 1 ? 'y' : 'ies'}
+                            </span>
+                            {memoriesOpen ? (
+                              <ChevronUp className="h-3 w-3" />
+                            ) : (
+                              <ChevronDown className="h-3 w-3" />
+                            )}
+                          </button>
+                          {memoriesOpen && (
+                            <ul className="mt-1.5 space-y-1 pl-5 text-xs text-[#474D59] dark:text-[#B4BCC8]">
+                              {msg.recalledMemories.map((rm) => (
+                                <li key={rm.id} className="list-disc">
+                                  <span className="font-mono text-[10px] uppercase text-[#6B7280] dark:text-[#9CA3AF]">
+                                    [{rm.category}]
+                                  </span>{' '}
+                                  {rm.fact}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Deep Reasoning / Thinking Trace */}
+                      {!isUser && msg.thinkingText && (
+                        <div className="mb-3 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)]/70 px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedThinking((prev) => ({
+                                ...prev,
+                                [msg.id]: !thinkingOpen,
+                              }))
+                            }
+                            className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Brain className="h-3.5 w-3.5 text-[var(--k-accent)]" aria-hidden="true" />
+                              <span>Reasoning Trace</span>
+                            </span>
+                            {thinkingOpen ? (
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            ) : (
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          {thinkingOpen && (
+                            <div className="mt-2 max-h-56 overflow-y-auto border-t border-[var(--k-border)] pt-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[#474D59] dark:text-[#B4BCC8]">
+                              {msg.thinkingText}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
                       {/* King Status & Specialist Delegations */}
                       {!isUser &&
                         (msg.kingStatusMessage ||
                           (msg.specialistTraces && msg.specialistTraces.length > 0)) && (
-                          <div className="mb-4 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 dark:border-[#232938] dark:bg-[#161A23]">
+                          <div className="mb-4 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3">
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <div className="flex items-center gap-2 font-medium text-[#111318] dark:text-white">
                                 <Crown
-                                  className="h-3.5 w-3.5 text-[#1E40AF] dark:text-[#60A5FA]"
+                                  className="h-3.5 w-3.5 text-[var(--k-accent)] dark:text-[#60A5FA]"
                                   aria-hidden="true"
                                 />
                                 <span>{msg.kingStatusMessage || 'King Orchestrator'}</span>
@@ -1260,7 +1710,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                                       [msg.id]: !tracesOpen,
                                     }))
                                   }
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1E40AF] dark:text-[#60A5FA]"
+                                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--k-accent)] dark:text-[#60A5FA]"
                                 >
                                   <span>
                                     {msg.specialistTraces.length} Specialist
@@ -1276,11 +1726,11 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                             </div>
 
                             {tracesOpen && msg.specialistTraces && (
-                              <div className="mt-3 space-y-2 border-t border-[#E4E7EC] pt-3 dark:border-[#232938]">
+                              <div className="mt-3 space-y-2 border-t border-[var(--k-border)] pt-3">
                                 {msg.specialistTraces.map((tr, tIdx) => (
                                   <div
                                     key={`${tr.slotId}-${tIdx}`}
-                                    className="rounded-md border border-[#E4E7EC] bg-white p-3 text-xs dark:border-[#232938] dark:bg-[#0E1117]"
+                                    className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface)] p-3 text-xs"
                                   >
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="font-semibold text-[#111318] dark:text-white">
@@ -1311,11 +1761,11 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         (msg.debateStatusMessage ||
                           liveSeatsForMsg.length > 0 ||
                           (msg.debateTurns && msg.debateTurns.length > 0)) && (
-                          <div className="mb-4 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+                          <div className="mb-4 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                               <div className="flex min-w-0 items-center gap-2 font-medium text-[#111318] dark:text-white">
                                 <Scale
-                                  className="h-3.5 w-3.5 shrink-0 text-[#1E40AF] dark:text-[#60A5FA]"
+                                  className="h-3.5 w-3.5 shrink-0 text-[var(--k-accent)] dark:text-[#60A5FA]"
                                   aria-hidden="true"
                                 />
                                 <span className="truncate">
@@ -1349,7 +1799,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                             </div>
 
                             {liveSeatsForMsg.length > 0 && (
-                              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-[#E4E7EC] pt-2.5 text-[11px] text-[#525866] dark:border-[#232938] dark:text-[#9CA3AF]">
+                              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--k-border)] pt-2.5 text-[11px] text-[#525866] dark:text-[#9CA3AF]">
                                 {liveSeatsForMsg.map((ls) => (
                                   <span
                                     key={`${ls.seatId}-${ls.round}-${ls.phase}`}
@@ -1363,7 +1813,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                             )}
 
                             {debateOpen && msg.debateTurns && msg.debateTurns.length > 0 && (
-                              <div className="mt-3 divide-y divide-[#E4E7EC] border-t border-[#E4E7EC] pt-1 dark:divide-[#232938] dark:border-[#232938]">
+                              <div className="mt-3 divide-y divide-[var(--k-border)] border-t border-[var(--k-border)] pt-1 ">
                                 {msg.debateTurns.map((turn, tIdx) => (
                                   <div
                                     key={`${turn.seatId}-${turn.round}-${turn.phase}-${tIdx}`}
@@ -1407,9 +1857,9 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                           {msg.councilResults.map((item, cIdx) => (
                             <div
                               key={`${item.slotId}-${item.model}-${cIdx}`}
-                              className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]"
+                              className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 "
                             >
-                              <div className="mb-2 flex items-center justify-between gap-2 border-b border-[#E4E7EC] pb-2 text-xs dark:border-[#232938]">
+                              <div className="mb-2 flex items-center justify-between gap-2 border-b border-[var(--k-border)] pb-2 text-xs ">
                                 <span className="truncate font-semibold text-[#111318] dark:text-white">
                                   {item.label}
                                 </span>
@@ -1457,7 +1907,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
                       {/* Grounded Search Citations */}
                       {msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-4 border-t border-[#E4E7EC] pt-3 dark:border-[#232938]">
+                        <div className="mt-4 border-t border-[var(--k-border)] pt-3 ">
                           <p className="text-[11px] font-semibold text-[#525866] dark:text-[#9CA3AF]">
                             Web Sources
                           </p>
@@ -1468,7 +1918,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                                 href={safeExternalUrl(src.uri)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex max-w-xs items-center gap-1 rounded-md border border-[#E4E7EC] bg-[#FAFBFD] px-2.5 py-1 text-[11px] text-[#1E40AF] hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#60A5FA]"
+                                className="inline-flex max-w-xs items-center gap-1 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-[11px] text-[#1E40AF] hover:border-[#1E40AF] dark:text-[#60A5FA]"
                               >
                                 <span className="truncate">{src.title}</span>
                                 <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -1531,15 +1981,49 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 />
 
                 <div className="order-2 flex items-center justify-between gap-2 sm:contents">
-                  <div className="flex items-center gap-1 sm:order-1">
+                  <div className="flex flex-wrap items-center gap-1 sm:order-1">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       aria-label="Attach image or code/text file"
                       title="Attach image or code/text file"
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#525866] transition-colors hover:bg-[var(--k-surface-muted)] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#525866] transition-colors hover:bg-[var(--k-surface-muted)] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
                     >
                       <Paperclip className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveSession({useMemory: !activeSession.useMemory})
+                      }
+                      aria-pressed={activeSession.useMemory}
+                      title="Cross-Chat Persistent Memory: recall relevant context across all conversations"
+                      className={`inline-flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        activeSession.useMemory
+                          ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
+                          : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      <Brain className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Memory</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveSession({verifyAccuracy: !activeSession.verifyAccuracy})
+                      }
+                      aria-pressed={activeSession.verifyAccuracy}
+                      title="Deep Accuracy Verification: cross-check math, code, edge cases, and uncertainty"
+                      className={`inline-flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        activeSession.verifyAccuracy
+                          ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
+                          : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Deep Verify</span>
                     </button>
 
                     {isGeminiSearchAvailable && (
@@ -1550,9 +2034,9 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         }
                         aria-pressed={activeSession.enableSearch}
                         title="Toggle Google Search Grounding"
-                        className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        className={`inline-flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                           activeSession.enableSearch
-                            ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-[#93C5FD]'
+                            ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
                             : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
                         }`}
                       >
@@ -1621,7 +2105,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setEnsembleModalOpen(true)}
+                  onClick={() => {
+                    setModalTabOverride(null);
+                    setEnsembleModalOpen(true);
+                  }}
                   className="text-xs font-medium text-[#1E40AF] hover:underline dark:text-[#60A5FA]"
                 >
                   Configure
@@ -1641,18 +2128,31 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               <h3 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
                 Providers &amp; Models
               </h3>
-              <button
-                type="button"
-                onClick={() => void fetchProviders(true)}
-                disabled={providersLoading}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#1E40AF]/10 disabled:opacity-50 dark:text-[#60A5FA]"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${providersLoading ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>Verify</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalTabOverride('providers');
+                    setEnsembleModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2 py-1 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" />
+                  <span>Add Key</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void fetchProviders(true)}
+                  disabled={providersLoading}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#1E40AF]/10 disabled:opacity-50 dark:text-[#60A5FA]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${providersLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Verify</span>
+                </button>
+              </div>
             </div>
 
             <div className="relative mt-2.5">
@@ -1665,7 +2165,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 value={modelSearch}
                 onChange={(e) => setModelSearch(e.target.value)}
                 placeholder="Search models..."
-                className="w-full rounded-lg border border-[#D5DBE5] bg-white py-1.5 pr-2.5 pl-8 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#11141B] dark:text-white"
+                className="w-full rounded-lg border border-[var(--k-border)] bg-white py-1.5 pr-2.5 pl-8 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[var(--k-surface-muted)] dark:text-white"
               />
             </div>
 
@@ -1678,7 +2178,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                     onClick={() => onNavigate('security')}
                     className="inline-flex items-center gap-1.5 rounded-md bg-[#111318] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#1E40AF] dark:bg-[#1E40AF] dark:hover:bg-[#2563EB]"
                   >
-                    Unlock with Passkey
+                    Unlock Owner Session
                   </button>
                 )}
               </div>
@@ -1698,16 +2198,16 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 return (
                   <div
                     key={slot.slotId}
-                    className={`rounded-lg border p-3 transition-colors ${
+                    className={`rounded-xl border p-3 transition-colors ${
                       isSlotSelected
-                        ? 'border-[#111318] bg-white dark:border-[#60A5FA] dark:bg-[#161A23]'
-                        : 'border-[#E4E7EC] bg-white/70 dark:border-[#232938] dark:bg-[#11141B]'
+                        ? 'border-[var(--k-accent)] bg-[var(--k-surface)] shadow-xs'
+                        : 'border-[var(--k-border)] bg-[var(--k-surface)]/80'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold text-[#111318] dark:text-white">
-                          {slot.providerName}
+                          {slot.label || slot.providerName}
                         </p>
                         <p className="truncate font-mono text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
                           {slot.envVar}
@@ -1728,7 +2228,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         ) : (
                           <>
                             <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Check Secret</span>
+                            <span>Check Key</span>
                           </>
                         )}
                       </span>
@@ -1753,16 +2253,21 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                                 updateActiveSession({
                                   slotId: slot.slotId,
                                   model: model.id,
-                                  thinkingLevel:
-                                    model.id === 'gemini-3.1-flash-lite'
-                                      ? 'MINIMAL'
-                                      : 'HIGH',
+                                  thinkingLevel: 'AUTO',
                                 })
                               }
-                              className={`flex w-full items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                              style={
                                 isModelActive
-                                  ? 'border-[#1E40AF] bg-[#1E40AF] font-medium text-white'
-                                  : 'border-[#E4E7EC] bg-[#F6F7F9] text-[#111318] hover:border-[#B6C0D0] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-[#E5E7EB]'
+                                  ? {
+                                      backgroundColor: 'var(--k-accent)',
+                                      borderColor: 'var(--k-accent)',
+                                    }
+                                  : undefined
+                              }
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                isModelActive
+                                  ? 'font-medium text-white'
+                                  : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#111318] hover:border-[var(--k-accent)] dark:text-[#E5E7EB]'
                               }`}
                             >
                               <span className="truncate">{model.label}</span>
@@ -1786,7 +2291,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
             {/* Custom Model ID Override for Selected Slot */}
             {activeSlot && activeSlot.configured && (
-              <div className="mt-4 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+              <div className="mt-4 border-t border-[var(--k-border)] pt-4">
                 <label
                   htmlFor="custom-model-override"
                   className="block text-xs font-semibold text-[#111318] dark:text-white"
@@ -1800,7 +2305,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                     value={customModelInput}
                     onChange={(e) => setCustomModelInput(e.target.value)}
                     placeholder="e.g. gpt-4.1, deepseek-chat..."
-                    className="min-w-0 flex-1 rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 font-mono text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#11141B] dark:text-white"
+                    className="min-w-0 flex-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface)] px-2.5 py-1.5 font-mono text-xs text-[#111318] placeholder:text-[#8A94A6] dark:text-white"
                   />
                   <button
                     type="button"
@@ -1811,7 +2316,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       updateActiveSession({model: nextId});
                       setCustomModelInput('');
                     }}
-                    className="rounded-lg bg-[#111318] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#1E40AF] disabled:opacity-40 dark:bg-[#1E40AF]"
+                    className="rounded-lg bg-[var(--k-accent)] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[var(--k-accent-hover)] disabled:opacity-40"
                   >
                     Set
                   </button>
@@ -1820,11 +2325,19 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
             )}
 
             {/* Thinking Depth Control */}
-            {activeModelInfo?.supportsThinking && (
-              <div className="mt-5 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
-                <span className="block text-xs font-semibold text-[#111318] dark:text-white">
-                  Reasoning Depth
-                </span>
+            {(activeModelInfo?.supportsThinking ||
+              activeSession.mode === 'king' ||
+              activeSession.mode === 'council' ||
+              activeSession.mode === 'debate') && (
+              <div className="mt-5 border-t border-[var(--k-border)] pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="block text-xs font-semibold text-[#111318] dark:text-white">
+                    Reasoning Depth
+                  </span>
+                  <span className="font-mono text-[10px] text-[#6B7280] dark:text-[#9CA3AF]">
+                    {activeSession.thinkingLevel === 'AUTO' ? 'Speed + Accuracy' : activeSession.thinkingLevel}
+                  </span>
+                </div>
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   {availableThinkingOptions.map((opt) => {
                     const isSelected = activeSession.thinkingLevel === opt.value;
@@ -1833,10 +2346,18 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         key={opt.value}
                         type="button"
                         onClick={() => updateActiveSession({thinkingLevel: opt.value})}
-                        className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                        style={
                           isSelected
-                            ? 'border-[#111318] bg-[#111318] text-white dark:border-[#1E40AF] dark:bg-[#1E40AF]'
-                            : 'border-[#E4E7EC] bg-white text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]'
+                            ? {
+                                backgroundColor: 'var(--k-accent)',
+                                borderColor: 'var(--k-accent)',
+                              }
+                            : undefined
+                        }
+                        className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          isSelected
+                            ? 'text-white'
+                            : 'border-[var(--k-border)] bg-[var(--k-surface)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8]'
                         }`}
                       >
                         {opt.label}
@@ -1848,7 +2369,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
             )}
 
             {/* System Instructions */}
-            <div className="mt-5 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+            <div className="mt-5 border-t border-[var(--k-border)] pt-4">
               <label
                 htmlFor="ai-system-instruction"
                 className="block text-xs font-semibold text-[#111318] dark:text-white"
@@ -1861,7 +2382,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 value={activeSession.systemInstruction}
                 onChange={(e) => updateActiveSession({systemInstruction: e.target.value})}
                 placeholder="Optional rules or persona for this chat..."
-                className="mt-2 w-full rounded-lg border border-[#D5DBE5] bg-white p-2.5 text-xs leading-relaxed text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#11141B] dark:text-white"
+                className="mt-2 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface)] p-2.5 text-xs leading-relaxed text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-offset-0 focus:outline-[var(--k-accent)] dark:text-white"
               />
             </div>
 
@@ -1877,15 +2398,261 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
         )}
       </div>
 
+      {/* Cross-Chat Persistent Memory Vault Modal */}
+      {memoryModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="memory-vault-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setMemoryModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] text-[#111318] shadow-2xl dark:text-white"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--k-border)] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <Brain className="h-4 w-4 text-[var(--k-accent)]" aria-hidden="true" />
+                <div>
+                  <h2 id="memory-vault-title" className="font-display text-base font-semibold">
+                    Cross-Chat Memory Vault ({memories.length})
+                  </h2>
+                  <p className="text-xs text-[#525866] dark:text-[#9CA3AF]">
+                    Shared durable facts &amp; preferences recalled automatically across all AI chats.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {memories.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={memoryBusy}
+                    onClick={() => void handleClearMemories()}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1 text-xs font-medium text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-40 dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Clear All</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMemoryModalOpen(false)}
+                  aria-label="Close Memory Vault"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="border-b border-[var(--k-border)] bg-[var(--k-surface-muted)] px-5 py-3.5">
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  value={newMemoryFact}
+                  onChange={(e) => setNewMemoryFact(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleAddMemory();
+                    }
+                  }}
+                  placeholder="Pin a permanent rule, preference, or project fact across all chats..."
+                  className="min-w-0 flex-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+                />
+                <div className="flex items-center gap-2">
+                  <select
+                    value={newMemoryCategory}
+                    onChange={(e) =>
+                      setNewMemoryCategory(
+                        e.target.value as 'preference' | 'project' | 'decision' | 'person',
+                      )
+                    }
+                    aria-label="Memory category"
+                    className="rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-2.5 py-2 text-xs text-[#111318] dark:text-white"
+                  >
+                    <option value="preference">Preference</option>
+                    <option value="project">Project</option>
+                    <option value="decision">Decision</option>
+                    <option value="person">Identity</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={newMemoryFact.trim().length < 4 || memoryBusy}
+                    onClick={() => void handleAddMemory()}
+                    style={{backgroundColor: 'var(--k-accent)'}}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-xl px-3.5 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-40 whitespace-nowrap shrink-0"
+                  >
+                    <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Pin Fact</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex-1 space-y-2 overflow-y-auto p-5">
+              {memories.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-[var(--k-border)] bg-[var(--k-surface-muted)]/60 p-5 text-center text-xs text-[#525866] dark:text-[#9CA3AF]">
+                  No shared memories yet. Chat naturally with Memory enabled or pin an important rule
+                  above—every future conversation will automatically recall it.
+                </p>
+              ) : (
+                memories.map((mem) => (
+                  <div
+                    key={mem.id}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)]/60 p-3.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-mono font-semibold uppercase text-[var(--k-accent)]">
+                          {mem.category}
+                        </span>
+                        {mem.pinned && (
+                          <span className="font-mono text-[#15803D] dark:text-[#4ADE80]">
+                            · Pinned
+                          </span>
+                        )}
+                        {mem.sourceChatTitle && (
+                          <span className="truncate text-[#6B7280] dark:text-[#9CA3AF]">
+                            · from {mem.sourceChatTitle}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[#111318] dark:text-[#F1F3F5]">
+                        {mem.fact}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={memoryBusy}
+                        onClick={() => void handleTogglePinMemory(mem)}
+                        aria-label={mem.pinned ? 'Unpin memory' : 'Pin memory'}
+                        title={mem.pinned ? 'Unpin memory' : 'Pin memory'}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                          mem.pinned
+                            ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
+                            : 'border-[var(--k-border)] text-[#6B7280] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
+                        }`}
+                      >
+                        <Pin className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={memoryBusy}
+                        onClick={() => void handleDeleteMemory(mem.id)}
+                        aria-label="Delete memory"
+                        title="Delete memory"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#B91C1C] hover:bg-[#FEE2E2] dark:text-[#FCA5A5] dark:hover:bg-[#7F1D1D]/30"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {quickKeyModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xl sm:p-6">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--k-border)]">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-[var(--k-accent)]" />
+                <h3 className="font-display text-base font-semibold text-[#111318] dark:text-white">
+                  Add Any AI API Key
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickKeyModalOpen(false)}
+                className="text-xs text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <p className="mt-2.5 text-xs text-[#525866] dark:text-[#9CA3AF]">
+              Paste any API key (Gemini, Claude, OpenAI, DeepSeek, Groq, OpenRouter, or custom). The system auto-detects the provider and activates all models instantly.
+            </p>
+
+            {quickKeyNotice && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3 text-xs font-medium text-[#166534] dark:border-[#14532D] dark:bg-[#052E16]/40 dark:text-[#4ADE80]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>{quickKeyNotice}</span>
+              </div>
+            )}
+
+            {quickKeyError && (
+              <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-3 text-xs text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5]">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{quickKeyError}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleQuickConnectKey();
+              }}
+              className="mt-4 space-y-3"
+            >
+              <input
+                type="password"
+                value={quickKeyInput}
+                onChange={(e) => setQuickKeyInput(e.target.value)}
+                placeholder="Paste API key here (AIza..., sk-proj..., sk-ant..., etc.)"
+                autoFocus
+                className="w-full min-h-[44px] rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)]/70 px-3.5 font-mono text-xs text-[#111318] focus:border-[var(--k-accent)] focus:bg-[var(--k-surface)] focus:outline-none dark:text-white"
+              />
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setQuickKeyModalOpen(false)}
+                  className="rounded-xl border border-[var(--k-border)] px-3.5 py-2 text-xs font-medium text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickKeyBusy || quickKeyInput.trim().length < 6}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--k-accent-hover)] disabled:opacity-40"
+                >
+                  <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                  <span>{quickKeyBusy ? 'Connecting...' : 'Connect Key'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       <EnsembleManagerModal
         isOpen={ensembleModalOpen}
-        onClose={() => setEnsembleModalOpen(false)}
+        onClose={() => {
+          setEnsembleModalOpen(false);
+          setModalTabOverride(null);
+        }}
         providers={providers}
         providersLoading={providersLoading}
         onRefreshProviders={() => void fetchProviders(true)}
         config={ensembleConfig}
         onChangeConfig={updateEnsemble}
         initialTab={modalInitialTab}
+        onNavigateSecurity={() => {
+          setEnsembleModalOpen(false);
+          setModalTabOverride(null);
+          onNavigate?.('security');
+        }}
       />
     </div>
   );

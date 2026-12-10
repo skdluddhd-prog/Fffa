@@ -762,7 +762,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
       <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)]">
               <Cpu className="h-4 w-4" aria-hidden="true" />
               <span>Multi-Cloud Control Plane</span>
             </div>
@@ -775,7 +775,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             </p>
           </div>
 
-          <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 shrink-0">
+          <div className="no-scrollbar -mx-1 flex min-w-0 max-w-full items-center gap-2 overflow-x-auto px-1 pb-0.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
             <button
               type="button"
               disabled={busy}
@@ -816,8 +816,8 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
         </div>
 
         {/* Layer Cards */}
-        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E4E7EC] pt-5 dark:border-[#1E2330] sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[var(--k-border)] pt-5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
             <p className="text-xs font-semibold text-[#111318] dark:text-white">Neon Primary</p>
             <div className="mt-1">
               <StatusBadge
@@ -832,7 +832,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
             <p className="text-xs font-semibold text-[#111318] dark:text-white">Supabase Backup</p>
             <div className="mt-1">
               <StatusBadge
@@ -847,7 +847,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
             <p className="text-xs font-semibold text-[#111318] dark:text-white">Oracle S3 Bucket</p>
             <div className="mt-1">
               <StatusBadge
@@ -862,7 +862,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
             <p className="text-xs font-semibold text-[#111318] dark:text-white">GitHub Runner</p>
             <div className="mt-1">
               <StatusBadge
@@ -877,7 +877,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
             <p className="text-xs font-semibold text-[#111318] dark:text-white">BrowserPod 4.0</p>
             <div className="mt-1">
               <StatusBadge
@@ -895,7 +895,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
 
         {/* Edge & Backup API Strip */}
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex items-center justify-between rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3.5 py-2.5 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 text-xs ">
             <div>
               <span className="font-semibold text-[#111318] dark:text-white">
                 Cloudflare Edge Worker
@@ -916,7 +916,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3.5 py-2.5 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+          <div className="flex items-center justify-between rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 text-xs ">
             <div>
               <span className="font-semibold text-[#111318] dark:text-white">
                 Render Backup API (Read-Only)
@@ -985,21 +985,21 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                 <button
                   type="button"
                   onClick={() => applyPreset('heavy')}
-                  className="rounded border border-[#E4E7EC] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:border-[#232938] dark:text-[#B4BCC8]"
+                  className="rounded border border-[var(--k-border)] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:text-[#B4BCC8]"
                 >
                   Heavy
                 </button>
                 <button
                   type="button"
                   onClick={() => applyPreset('browserpod')}
-                  className="rounded border border-[#E4E7EC] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:border-[#232938] dark:text-[#B4BCC8]"
+                  className="rounded border border-[var(--k-border)] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:text-[#B4BCC8]"
                 >
                   BrowserPod
                 </button>
                 <button
                   type="button"
                   onClick={() => applyPreset('crud')}
-                  className="rounded border border-[#E4E7EC] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:border-[#232938] dark:text-[#B4BCC8]"
+                  className="rounded border border-[var(--k-border)] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#1E40AF] dark:text-[#B4BCC8]"
                 >
                   CRUD
                 </button>
@@ -1020,7 +1020,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Parallel Log Analysis or Dataset Build"
-                  className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                 />
               </div>
 
@@ -1037,7 +1037,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   value={prompt}
                   onChange={(e) => setPrompt(e.target.value)}
                   placeholder="Describe the job for the orchestrator..."
-                  className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                 />
               </div>
 
@@ -1061,7 +1061,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                           | 'oracle-crud',
                       )
                     }
-                    className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-2.5 py-2 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-2 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                   >
                     <option value="auto">Auto (Orchestrator Brain)</option>
                     <option value="github-actions">GitHub Self-Hosted</option>
@@ -1084,7 +1084,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                     max={7200}
                     value={durationMins}
                     onChange={(e) => setDurationMins(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 font-mono text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 font-mono text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                   />
                 </div>
               </div>
@@ -1095,7 +1095,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                     type="checkbox"
                     checked={storeArtifact}
                     onChange={(e) => setStoreArtifact(e.target.checked)}
-                    className="rounded border-[#D5DBE5]"
+                    className="rounded border-[var(--k-border)]"
                   />
                   <span>Save result artifact to Oracle Object Storage</span>
                 </label>
@@ -1105,7 +1105,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                     type="checkbox"
                     checked={allowWorkerFallback}
                     onChange={(e) => setAllowWorkerFallback(e.target.checked)}
-                    className="rounded border-[#D5DBE5]"
+                    className="rounded border-[var(--k-border)]"
                   />
                   <span>Allow Web Worker sandbox if COOP/COEP unavailable</span>
                 </label>
@@ -1115,7 +1115,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                     type="checkbox"
                     checked={simulatePodFailure}
                     onChange={(e) => setSimulatePodFailure(e.target.checked)}
-                    className="rounded border-[#D5DBE5]"
+                    className="rounded border-[var(--k-border)]"
                   />
                   <span>Simulate BrowserPod error (test Oracle fallback)</span>
                 </label>
@@ -1133,7 +1133,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
           </section>
 
           {/* BrowserPod Console Output */}
-          <section className="rounded-xl border border-[#E4E7EC] bg-[#0E1117] p-4 text-xs text-[#E5E7EB] dark:border-[#1E2330]">
+          <section className="rounded-xl border border-[var(--k-border)] bg-[#0E1117] p-4 text-xs text-[#E5E7EB] ">
             <div className="flex items-center justify-between border-b border-[#1E2330] pb-2.5">
               <div className="flex items-center gap-2 font-mono font-medium text-white">
                 <Terminal className="h-3.5 w-3.5 text-[#60A5FA]" aria-hidden="true" />
@@ -1212,7 +1212,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   No orchestrated tasks recorded yet. Dispatch one on the left.
                 </p>
               ) : (
-                <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)]">
                   {tasks.map((task) => {
                     const isSelected = selectedTaskId === task.id;
                     return (
@@ -1227,7 +1227,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                               <span className="text-sm font-semibold text-[#111318] dark:text-white">
                                 {task.title}
                               </span>
-                              <span className="rounded border border-[#D5DBE5] px-1.5 py-0.5 font-mono text-[10px] text-[#474D59] dark:border-[#232938] dark:text-[#B4BCC8]">
+                              <span className="rounded border border-[var(--k-border)] px-1.5 py-0.5 font-mono text-[10px] text-[#474D59] dark:text-[#B4BCC8]">
                                 {task.route_target}
                               </span>
                             </div>
@@ -1256,7 +1256,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                         </button>
 
                         {isSelected && taskLogs.length > 0 && (
-                          <div className="mt-2.5 space-y-1 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 font-mono text-[11px] dark:border-[#232938] dark:bg-[#0B0D11]">
+                          <div className="mt-2.5 space-y-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 font-mono text-[11px] dark:bg-[#0B0D11]">
                             {taskLogs.map((log) => (
                               <p key={log.id} className="text-[#474D59] dark:text-[#B4BCC8]">
                                 <span className="text-[#1E40AF] dark:text-[#60A5FA]">
@@ -1277,7 +1277,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
 
           {activeTab === 'storage' && (
             <div className="mt-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
                 <div className="flex items-center gap-2 text-xs text-[#474D59] dark:text-[#B4BCC8]">
                   <HardDrive className="h-4 w-4 text-[#1E40AF] dark:text-[#60A5FA]" />
                   <span>
@@ -1309,7 +1309,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   No objects stored yet. Upload a file or run a task with artifact storage enabled.
                 </p>
               ) : (
-                <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)]">
                   {storageObjects.map((obj) => (
                     <li
                       key={obj.key}
@@ -1327,7 +1327,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                         <button
                           type="button"
                           onClick={() => void handleDownloadObject(obj.key)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] text-[#474D59] hover:text-[#1E40AF] dark:border-[#232938] dark:text-[#B4BCC8]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--k-border)] text-[#474D59] hover:text-[#1E40AF] dark:text-[#B4BCC8]"
                           aria-label="Download object"
                         >
                           <Download className="h-3.5 w-3.5" />
@@ -1336,7 +1336,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                           type="button"
                           onClick={() => void handleDeleteObject(obj.key)}
                           aria-label="Delete object"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#E4E7EC] text-[#6B7280] hover:text-[#B91C1C] dark:border-[#232938]"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--k-border)] text-[#6B7280] hover:text-[#B91C1C] "
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -1359,7 +1359,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleFlushRetryQueue()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:bg-[var(--k-surface-muted)] dark:text-white"
                 >
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Flush Now</span>
@@ -1371,7 +1371,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   Retry queue is empty.
                 </p>
               ) : (
-                <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)]">
                   {orchStatus.retryQueue.map((item) => (
                     <li key={item.taskId} className="py-3 text-xs">
                       <div className="flex items-center justify-between gap-2">
@@ -1397,7 +1397,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
 
           {activeTab === 'blueprints' && (
             <div className="mt-4 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 dark:border-[#232938] dark:bg-[#161A23]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 ">
                 <div className="flex items-center gap-2 text-xs text-[#474D59] dark:text-[#B4BCC8]">
                   <Layers className="h-4 w-4 text-[#1E40AF] dark:text-[#60A5FA]" />
                   <span>
@@ -1421,7 +1421,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-[#525866] dark:text-[#9CA3AF]">
                     Latest E2E Diagnostic Results
                   </h3>
-                  <ul className="divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                  <ul className="divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                     {diagResults.map((step) => (
                       <li key={step.id} className="flex items-start justify-between gap-3 p-3 text-xs">
                         <div>
@@ -1454,7 +1454,7 @@ export function SystemHubModule({onNavigate}: AppModuleProps) {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[#525866] dark:text-[#9CA3AF]">
                   Multi-Cloud Blueprints &amp; Required Secrets
                 </h3>
-                <ul className="mt-2 divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <ul className="mt-2 divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                   {ARCHITECTURE_BLUEPRINTS.map((item) => (
                     <li key={item.layer} className="p-3 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">

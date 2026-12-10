@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import type {NextFunction, Request, Response} from 'express';
 import {dualCountAllCredentials} from '../db/dualDb.ts';
+import {getOwnerSecuritySync} from '../db/evolveStore.ts';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -28,7 +29,7 @@ export interface SessionPayload {
   userId: string;
   username: string;
   displayName: string;
-  authMethod: 'webauthn';
+  authMethod: 'webauthn' | 'passcode';
   iat: number;
   exp: number;
 }
@@ -37,7 +38,7 @@ export interface AuthenticatedRequest extends Request {
   authSession?: SessionPayload;
 }
 
-function getSigningSecret(): string {
+export function getSigningSecret(): string {
   const configured = process.env.SESSION_SECRET?.trim();
   return configured && configured.length >= 16 ? configured : EPHEMERAL_SESSION_SECRET;
 }
@@ -49,18 +50,21 @@ function signData(encodedPayload: string): string {
     .digest('base64url');
 }
 
-export function issueSessionToken(user: {
-  id: string;
-  username: string;
-  display_name: string;
-}): {token: string; expiresAt: string; payload: SessionPayload} {
+export function issueSessionToken(
+  user: {
+    id: string;
+    username: string;
+    display_name: string;
+  },
+  authMethod: 'webauthn' | 'passcode' = 'webauthn',
+): {token: string; expiresAt: string; payload: SessionPayload} {
   const now = Date.now();
   const payload: SessionPayload = {
     jti: crypto.randomUUID(),
     userId: user.id,
     username: user.username,
     displayName: user.display_name,
-    authMethod: 'webauthn',
+    authMethod,
     iat: now,
     exp: now + SESSION_TTL_MS,
   };
@@ -94,7 +98,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
       !parsed.jti ||
       typeof parsed.userId !== 'string' ||
       !parsed.userId ||
-      parsed.authMethod !== 'webauthn' ||
+      (parsed.authMethod !== 'webauthn' && parsed.authMethod !== 'passcode') ||
       typeof parsed.exp !== 'number'
     ) {
       return null;
@@ -130,6 +134,13 @@ export function extractBearerToken(req: Request): string | null {
   return token || null;
 }
 
+export function isPasscodeLockActive(): boolean {
+  const envPass = process.env.OWNER_PASSCODE?.trim();
+  if (envPass && envPass.length > 0) return true;
+  const owner = getOwnerSecuritySync();
+  return Boolean(owner?.passcodeHash);
+}
+
 export function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
@@ -137,12 +148,35 @@ export function requireAuth(
 ): void {
   const token = extractBearerToken(req);
   if (!token) {
-    res.status(401).json({error: 'Passkey authentication required.'});
+    res.status(401).json({error: 'Owner authentication required.'});
     return;
   }
   const session = verifySessionToken(token);
   if (!session) {
-    res.status(401).json({error: 'Invalid or expired passkey session.'});
+    res.status(401).json({error: 'Invalid or expired owner session.'});
+    return;
+  }
+  req.authSession = session;
+  next();
+}
+
+export function requireStrictOwnerAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): void {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({
+      error: isPasscodeLockActive()
+        ? 'Private workspace is locked. Unlock as Owner first.'
+        : 'Claim and unlock your private Owner Lock first.',
+    });
+    return;
+  }
+  const session = verifySessionToken(token);
+  if (!session) {
+    res.status(401).json({error: 'Invalid or expired owner session.'});
     return;
   }
   req.authSession = session;
@@ -158,7 +192,7 @@ export async function requireAuthIfEnrolled(
   if (token) {
     const session = verifySessionToken(token);
     if (!session) {
-      res.status(401).json({error: 'Invalid or expired passkey session.'});
+      res.status(401).json({error: 'Invalid or expired owner session.'});
       return;
     }
     req.authSession = session;
@@ -176,9 +210,9 @@ export async function requireAuthIfEnrolled(
     return;
   }
 
-  if (enrolledCount > 0) {
+  if (enrolledCount > 0 || isPasscodeLockActive()) {
     res.status(401).json({
-      error: 'Workspace is passkey-protected. Unlock with your Passkey first.',
+      error: 'Workspace is owner-locked. Unlock with your Passkey or Owner Passcode first.',
     });
     return;
   }

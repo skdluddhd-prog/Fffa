@@ -442,7 +442,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
         );
       } else {
         setIndexMessage(
-          `Chunked ${data.chunkCount} segments (lexical BM25 active; add GEMINI_API_KEY in Settings > Secrets for dense embeddings).`,
+          `Chunked ${data.chunkCount} segments (lexical BM25 active; add a Gemini key in AI Key Vault for dense embeddings).`,
         );
       }
     } catch (err) {
@@ -821,7 +821,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
 
         {/* Cloud Backups Drawer */}
         {snapshotsOpen && (
-          <div className="mt-4 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="mt-4 border-t border-[var(--k-border)] pt-4 ">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
@@ -835,7 +835,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                 <button
                   type="button"
                   onClick={() => void fetchSnapshots()}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${snapshotsLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
@@ -852,7 +852,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
             </div>
 
             {snapshots.length > 0 ? (
-              <ul className="mt-3 divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+              <ul className="mt-3 divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                 {snapshots.map((snap) => (
                   <li
                     key={snap.key}
@@ -878,7 +878,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                         type="button"
                         onClick={() => void handleDeleteBackup(snap.key)}
                         aria-label={`Delete ${snap.key}`}
-                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[#E4E7EC] text-[#525866] hover:text-[#B91C1C] dark:border-[#232938] dark:text-[#9CA3AF]"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--k-border)] text-[#525866] hover:text-[#B91C1C] dark:text-[#9CA3AF]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -957,7 +957,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[#D5DBE5] bg-[#F6F7F9] px-2.5 py-1 text-xs font-medium text-[#111318] hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-xs font-medium text-[#111318] hover:border-[#1E40AF] dark:bg-[#0B0D11] dark:text-white whitespace-nowrap shrink-0"
               >
                 <FileUp className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Upload File</span>
@@ -1001,7 +1001,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
                   placeholder="Document title..."
-                  className="min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <input
                   type="text"
@@ -1009,7 +1009,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
                   placeholder="Tags (comma-separated, e.g. architecture, pricing)"
-                  className="min-h-[38px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[38px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <textarea
                   rows={3}
@@ -1017,7 +1017,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={newContent}
                   onChange={(e) => setNewContent(e.target.value)}
                   placeholder="Paste engineering docs, meeting notes, specs, or research excerpts..."
-                  className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <button
                   type="button"
@@ -1036,7 +1036,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   placeholder="https://example.com/documentation"
-                  className="min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <input
                   type="text"
@@ -1044,7 +1044,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={urlTagsInput}
                   onChange={(e) => setUrlTagsInput(e.target.value)}
                   placeholder="Tags (e.g. docs, competitor)"
-                  className="min-h-[38px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[38px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <button
                   type="button"
@@ -1070,7 +1070,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Indexed Documents List */}
-          <div className="border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="border-t border-[var(--k-border)] pt-4 ">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
                 Indexed Knowledge ({filteredDocuments.length})
@@ -1101,7 +1101,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   value={vaultFilterText}
                   onChange={(e) => setVaultFilterText(e.target.value)}
                   placeholder="Filter by title, content, or tag..."
-                  className="min-h-[38px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] py-1.5 pr-3 pl-8 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[38px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] py-1.5 pr-3 pl-8 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 />
               </div>
 
@@ -1130,7 +1130,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
               </div>
             </div>
 
-            <ul className="mt-3 max-h-[380px] divide-y divide-[#E4E7EC] overflow-y-auto rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+            <ul className="mt-3 max-h-[380px] divide-y divide-[var(--k-border)] overflow-y-auto rounded-lg border border-[var(--k-border)] ">
               {filteredDocuments.length > 0 ? (
                 filteredDocuments.map((doc) => {
                   const selected = activeDoc?.id === doc.id;
@@ -1236,7 +1236,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                       setSelectedModel(model);
                     }
                   }}
-                  className="min-h-[36px] max-w-[220px] rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-2.5 py-1 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[36px] max-w-[220px] rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 >
                   {providers.map((slot) =>
                     slot.models.map((m) => (
@@ -1267,7 +1267,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                     aria-label="Response language"
                     value={answerLanguage}
                     onChange={(e) => setAnswerLanguage(e.target.value)}
-                    className="min-h-[36px] rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-2.5 py-1 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="min-h-[36px] rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                   >
                     <option value="Same language as question">Auto Language</option>
                     <option value="English">English</option>
@@ -1276,7 +1276,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                 </div>
 
                 {/* Ask Input */}
-                <div className="space-y-2 rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] p-3.5 dark:border-[#232938] dark:bg-[#0B0D11]">
+                <div className="space-y-2 rounded-lg border border-[var(--k-border)] bg-[#F8F9FB] p-3.5 dark:bg-[#0B0D11]">
                   <textarea
                     rows={3}
                     aria-label="Ask a question across your Second Brain vault"
@@ -1291,7 +1291,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                     placeholder="Ask anything grounded in your vault (e.g. How does Kestrel database failover work? or Compare our Web Forge sandbox rules...)"
                     className="w-full resize-none bg-transparent text-sm text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white"
                   />
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E7EC] pt-2.5 dark:border-[#1E2330]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--k-border)] pt-2.5 ">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
@@ -1300,14 +1300,14 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                             'Summarize how Kestrel persistence, failover, and Web Forge sandbox security work together.',
                           )
                         }
-                        className="min-h-[30px] rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 text-xs text-[#474D59] hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]"
+                        className="min-h-[30px] rounded-md border border-[var(--k-border)] bg-white px-2.5 py-1 text-xs text-[#474D59] hover:border-[#1E40AF] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8]"
                       >
                         Architecture Summary
                       </button>
                       <button
                         type="button"
                         onClick={() => onNavigate('research-war-room')}
-                        className="min-h-[30px] rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 text-xs text-[#1E40AF] hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#60A5FA]"
+                        className="min-h-[30px] rounded-md border border-[var(--k-border)] bg-white px-2.5 py-1 text-xs text-[#1E40AF] hover:border-[#1E40AF] dark:bg-[var(--k-surface-muted)] dark:text-[#60A5FA]"
                       >
                         Open Research War Room
                       </button>
@@ -1351,7 +1351,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                     {qaHistory.map((entry) => (
                       <article
                         key={entry.id}
-                        className="space-y-3 rounded-lg border border-[#E4E7EC] bg-white p-4 dark:border-[#232938] dark:bg-[#0E1117]"
+                        className="space-y-3 rounded-lg border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface)]"
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
@@ -1372,14 +1372,14 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                               <button
                                 type="button"
                                 onClick={() => handleSaveQaToVault(entry)}
-                                className="min-h-[30px] rounded-md border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B]"
+                                className="min-h-[30px] rounded-md border border-[var(--k-border)] px-2.5 py-1 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B]"
                               >
                                 Save to Vault
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handlePinQaToScratchpad(entry)}
-                                className="min-h-[30px] rounded-md border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B]"
+                                className="min-h-[30px] rounded-md border border-[var(--k-border)] px-2.5 py-1 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B]"
                               >
                                 Pin Note
                               </button>
@@ -1400,7 +1400,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                         )}
 
                         {entry.citations.length > 0 && (
-                          <div className="border-t border-[#E4E7EC] pt-3 dark:border-[#1E2330]">
+                          <div className="border-t border-[var(--k-border)] pt-3 ">
                             <p className="text-xs font-semibold text-[#474D59] dark:text-[#B4BCC8]">
                               Matched Vault Excerpts ({entry.citations.length})
                             </p>
@@ -1413,7 +1413,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                                     setActiveDocId(cit.docId);
                                     setWorkspaceTab('inspector');
                                   }}
-                                  className="rounded-md border border-[#E4E7EC] bg-[#F8FAFC] p-2.5 text-left transition-colors hover:border-[#1E40AF] dark:border-[#232938] dark:bg-[#131720]"
+                                  className="rounded-md border border-[var(--k-border)] bg-[#F8FAFC] p-2.5 text-left transition-colors hover:border-[#1E40AF] dark:bg-[#131720]"
                                 >
                                   <p className="truncate text-xs font-semibold text-[#1E40AF] dark:text-[#60A5FA]">
                                     [S{idx + 1}] {cit.docTitle}
@@ -1433,7 +1433,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                     ))}
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-dashed border-[#D5DBE5] p-6 text-center dark:border-[#232938]">
+                  <div className="rounded-lg border border-dashed border-[var(--k-border)] p-6 text-center ">
                     <p className="text-sm font-medium text-[#111318] dark:text-white">
                       Your Private Knowledge Assistant is Ready
                     </p>
@@ -1468,7 +1468,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                     if (e.key === 'Enter') void handleRunHybridSearch();
                   }}
                   placeholder="Search concepts, e.g. failover PostgreSQL sandbox security..."
-                  className="min-h-[40px] flex-1 rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3.5 py-2 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="min-h-[40px] flex-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 />
                 <button
                   type="button"
@@ -1492,7 +1492,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
               )}
 
               {hybridMatches.length > 0 ? (
-                <ul className="divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                   {hybridMatches.map((m) => (
                     <li key={m.chunkId} className="space-y-1.5 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1518,7 +1518,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                   ))}
                 </ul>
               ) : (
-                <div className="rounded-lg border border-dashed border-[#D5DBE5] p-6 text-center text-xs text-[#525866] dark:border-[#232938] dark:text-[#9CA3AF]">
+                <div className="rounded-lg border border-dashed border-[var(--k-border)] p-6 text-center text-xs text-[#525866] dark:text-[#9CA3AF]">
                   Enter a query above to inspect matching chunks and relevance scoring across your Vault.
                 </div>
               )}
@@ -1563,7 +1563,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                         type="text"
                         value={editTitle}
                         onChange={(e) => setEditTitle(e.target.value)}
-                        className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                        className="mt-1 min-h-[38px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                       />
                     </div>
                     <div>
@@ -1578,7 +1578,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                         type="text"
                         value={editTags}
                         onChange={(e) => setEditTags(e.target.value)}
-                        className="mt-1 min-h-[38px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                        className="mt-1 min-h-[38px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                       />
                     </div>
                   </div>
@@ -1595,7 +1595,7 @@ export function SecondBrainModule({onNavigate}: AppModuleProps) {
                       rows={15}
                       value={editContent}
                       onChange={(e) => setEditContent(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] p-3.5 font-mono text-xs leading-relaxed text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-[#E5E7EB]"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 font-mono text-xs leading-relaxed text-[#111318] dark:bg-[#0B0D11] dark:text-[#E5E7EB]"
                     />
                   </div>
                 </>

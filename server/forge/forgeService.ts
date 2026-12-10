@@ -101,7 +101,7 @@ function buildCoreQualityRules(language?: string, palettePreference?: string): s
 export async function runForgePipeline(params: ForgeBuildParams): Promise<void> {
   const configuredSlots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
   if (configuredSlots.length === 0) {
-    throw new Error('No active API keys configured in Settings > Secrets.');
+    throw new Error('No active API keys configured. Add one in AI Key Vault.');
   }
 
   const defaultSlot = configuredSlots[0];

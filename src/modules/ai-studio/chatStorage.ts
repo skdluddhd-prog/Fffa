@@ -11,7 +11,14 @@ const SESSIONS_STORAGE_KEY = 'kestrel_ai_studio_sessions_v2';
 const ENSEMBLE_STORAGE_KEY = 'kestrel_ai_studio_ensemble_v1';
 
 const VALID_MODES = new Set<ExecutionMode>(['king', 'council', 'debate', 'single']);
-const VALID_THINKING = new Set<ThinkingPreset>(['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'XHIGH']);
+const VALID_THINKING = new Set<ThinkingPreset>([
+  'AUTO',
+  'MINIMAL',
+  'LOW',
+  'MEDIUM',
+  'HIGH',
+  'XHIGH',
+]);
 const VALID_PARTICIPATION = new Set<DebateSeatConfig['participation']>([
   'active',
   'targeted',
@@ -31,8 +38,10 @@ export function createEmptySession(
     slotId,
     model,
     systemInstruction: '',
-    thinkingLevel: 'HIGH',
+    thinkingLevel: 'AUTO',
     enableSearch: false,
+    useMemory: true,
+    verifyAccuracy: false,
     messages: [],
     updatedAt: new Date().toISOString(),
   };
@@ -89,8 +98,10 @@ function normalizeSession(raw: unknown): ChatSession | null {
       typeof item.systemInstruction === 'string' ? item.systemInstruction : '',
     thinkingLevel: VALID_THINKING.has(item.thinkingLevel as ThinkingPreset)
       ? (item.thinkingLevel as ThinkingPreset)
-      : 'HIGH',
+      : 'AUTO',
     enableSearch: Boolean(item.enableSearch),
+    useMemory: typeof item.useMemory === 'boolean' ? item.useMemory : true,
+    verifyAccuracy: Boolean(item.verifyAccuracy),
     messages,
     updatedAt:
       typeof item.updatedAt === 'string' && item.updatedAt
@@ -147,8 +158,8 @@ export function createDefaultEnsembleConfig(): EnsembleConfig {
     fallbackTargets: [
       {
         slotId: 'gemini-default',
-        model: 'gemini-3.1-flash-lite',
-        label: 'Google Gemini · Gemini 3.1 Flash Lite',
+        model: 'gemini-3.5-flash-lite',
+        label: 'Google Gemini · Gemini 3.5 Flash Lite',
       },
     ],
     specialists: [
@@ -164,7 +175,7 @@ export function createDefaultEnsembleConfig(): EnsembleConfig {
         id: 'spec-fast',
         role: 'Fast Analysis & Summary',
         slotId: 'gemini-default',
-        model: 'gemini-3.1-flash-lite',
+        model: 'gemini-3.5-flash-lite',
         providerName: 'Google Gemini',
         enabled: true,
       },
@@ -177,8 +188,8 @@ export function createDefaultEnsembleConfig(): EnsembleConfig {
       },
       {
         slotId: 'gemini-default',
-        model: 'gemini-3.1-flash-lite',
-        label: 'Google Gemini · Gemini 3.1 Flash Lite',
+        model: 'gemini-3.5-flash-lite',
+        label: 'Google Gemini · Gemini 3.5 Flash Lite',
       },
     ],
     synthesizeCouncilWithKing: true,
@@ -195,9 +206,9 @@ export function createDefaultEnsembleConfig(): EnsembleConfig {
         },
         {
           seatId: 'seat-2',
-          roleName: 'Strict Devil\'s Advocate',
+          roleName: "Strict Devil's Advocate",
           slotId: 'gemini-default',
-          model: 'gemini-3.1-flash-lite',
+          model: 'gemini-3.5-flash-lite',
           participation: 'targeted',
           voicePersona: 'Sharp & Skeptical',
           enabled: true,
@@ -206,7 +217,7 @@ export function createDefaultEnsembleConfig(): EnsembleConfig {
           seatId: 'seat-3',
           roleName: 'Silent Watchdog & Security',
           slotId: 'gemini-default',
-          model: 'gemini-3.1-flash-lite',
+          model: 'gemini-3.5-flash-lite',
           participation: 'watchdog',
           voicePersona: 'Vigilant & Concise',
           enabled: true,

@@ -5,6 +5,8 @@ import {fileURLToPath} from 'url';
 import {aiRouter} from './server/aiRouter.ts';
 import {authRouter} from './server/auth/authRouter.ts';
 import {brainRouter} from './server/brain/brainRouter.ts';
+import {hydrateEvolveStore} from './server/db/evolveStore.ts';
+import {evolveRouter} from './server/evolve/evolveRouter.ts';
 import {forgeRouter} from './server/forge/forgeRouter.ts';
 import {flowsRouter} from './server/flows/flowsRouter.ts';
 import {orchestratorRouter} from './server/orchestrator/orchestratorRouter.ts';
@@ -18,6 +20,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function startServer() {
+  await hydrateEvolveStore();
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
@@ -47,6 +50,7 @@ async function startServer() {
   app.use('/api/ai', aiRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/brain', brainRouter);
+  app.use('/api/evolve', evolveRouter);
   app.use('/api/forge', forgeRouter);
   app.use('/api/flows', flowsRouter);
   app.use('/api/orchestrator', orchestratorRouter);

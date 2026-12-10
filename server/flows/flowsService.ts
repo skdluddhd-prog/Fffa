@@ -336,7 +336,7 @@ export async function executeFlowPipeline(params: {
       } else if (node.type === 'ai-agent') {
         const slots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
         if (slots.length === 0) {
-          throw new Error('No active API keys configured in Settings > Secrets.');
+          throw new Error('No active API keys configured. Add one in AI Key Vault.');
         }
         const selectedSlot =
           slots.find((s) => s.slotId === node.config.slotId) ?? slots[0];
@@ -372,7 +372,7 @@ export async function executeFlowPipeline(params: {
       } else if (node.type === 'research-audit') {
         const slots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
         if (slots.length === 0) {
-          throw new Error('No active API keys configured in Settings > Secrets.');
+          throw new Error('No active API keys configured. Add one in AI Key Vault.');
         }
         const selectedSlot =
           slots.find((s) => s.slotId === node.config.slotId) ?? slots[0];

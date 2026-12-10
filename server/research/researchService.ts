@@ -84,7 +84,7 @@ export async function runDeepResearchPipeline(params: {
 }): Promise<void> {
   const slots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
   if (slots.length === 0) {
-    throw new Error('No active API keys configured in Settings > Secrets.');
+    throw new Error('No active API keys configured. Add one in AI Key Vault.');
   }
 
   const angleCount = params.depth === 'deep' ? 4 : 3;

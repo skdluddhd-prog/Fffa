@@ -147,7 +147,7 @@ export function attachLiveVoiceWebSocket(httpServer: HttpServer): void {
         if (!apiKey) {
           sendJson({
             type: 'error',
-            error: 'No active GEMINI_API_KEY configured in Settings > Secrets.',
+            error: 'No active Gemini API key configured. Add a Gemini key in AI Key Vault.',
           });
           clientWs.close(4400, 'Missing Gemini API key');
           return;

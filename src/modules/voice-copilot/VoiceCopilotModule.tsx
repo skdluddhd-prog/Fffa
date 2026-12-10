@@ -808,7 +808,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
 
       {/* Cloud Transcripts Drawer */}
       {cloudOpen && (
-        <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+        <div className="rounded-xl border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface-muted)]">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
               Cloud Voice Transcripts
@@ -817,7 +817,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
               <button
                 type="button"
                 onClick={() => void refreshCloudSnapshots()}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#474D59] dark:border-[#2A3142] dark:text-[#CBD2DF]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--k-border)] px-2.5 py-1 text-xs font-medium text-[#474D59] dark:border-[#2A3142] dark:text-[#CBD2DF]"
               >
                 <RefreshCw className={`h-3 w-3 ${cloudLoading ? 'animate-spin' : ''}`} />
                 Refresh
@@ -841,7 +841,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
               {cloudSnapshots.map((snap) => (
                 <div
                   key={snap.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 text-xs dark:bg-[var(--k-surface-muted)]"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-mono font-medium text-[#111318] dark:text-white">
@@ -865,7 +865,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       disabled={cloudBusy}
                       onClick={() => void handleDeleteCloudSnapshot(snap.key)}
                       aria-label={`Delete ${snap.key}`}
-                      className="rounded-md border border-[#E4E7EC] p-1 text-[#6B7280] hover:text-[#B91C1C] dark:border-[#2A3142]"
+                      className="rounded-md border border-[var(--k-border)] p-1 text-[#6B7280] hover:text-[#B91C1C] dark:border-[#2A3142]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -900,7 +900,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       aria-label="Prebuilt voice"
                       value={selectedVoice}
                       onChange={(e) => setSelectedVoice(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     >
                       {voices.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -918,7 +918,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       aria-label="Target language"
                       value={targetLang}
                       onChange={(e) => setTargetLang(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     >
                       {TARGET_LANGUAGES.map((lang) => (
                         <option key={lang.code} value={lang.code}>
@@ -941,7 +941,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                             e.target.value as 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH',
                           )
                         }
-                        className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                        className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       >
                         <option value="MINIMAL">MINIMAL (Fastest)</option>
                         <option value="LOW">LOW (Default + Tools)</option>
@@ -955,7 +955,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                         type="checkbox"
                         checked={useVaultContext}
                         onChange={(e) => setUseVaultContext(e.target.checked)}
-                        className="h-4 w-4 rounded border-[#D5DBE5]"
+                        className="h-4 w-4 rounded border-[var(--k-border)]"
                       />
                       Bind Second Brain non-blocking tool
                     </label>
@@ -966,7 +966,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                         rows={3}
                         value={systemInstruction}
                         onChange={(e) => setSystemInstruction(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] p-2.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                        className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       />
                     </label>
 
@@ -974,7 +974,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       <button
                         type="button"
                         onClick={handleUpdateContextLive}
-                        className="w-full rounded-lg border border-[#D5DBE5] px-3 py-1.5 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-white"
+                        className="w-full rounded-lg border border-[var(--k-border)] px-3 py-1.5 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-white"
                       >
                         Update Live Context
                       </button>
@@ -1025,7 +1025,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       className={`inline-flex h-[42px] w-[42px] items-center justify-center rounded-lg border ${
                         cameraActive
                           ? 'border-[#047857] bg-[#ECFDF5] text-[#047857] dark:border-[#34D399] dark:bg-[#064E3B]/40 dark:text-[#34D399]'
-                          : 'border-[#D5DBE5] bg-white text-[#474D59] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF]'
+                          : 'border-[var(--k-border)] bg-white text-[#474D59] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
                       }`}
                     >
                       <Camera className="h-4 w-4" />
@@ -1038,7 +1038,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     ref={videoRef}
                     muted
                     playsInline
-                    className="mt-2 h-32 w-full rounded-lg border border-[#E4E7EC] object-cover dark:border-[#232938]"
+                    className="mt-2 h-32 w-full rounded-lg border border-[var(--k-border)] object-cover "
                   />
                 )}
               </div>
@@ -1048,7 +1048,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
           {/* Right Live Transcript Feed */}
           <div className="flex min-h-[360px] flex-col justify-between rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:min-h-[420px] sm:p-5">
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E7EC] pb-3 dark:border-[#1E2330]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--k-border)] pb-3 ">
                 <div>
                   <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
                     Live Duplex Conversation & Transcript
@@ -1064,7 +1064,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     type="button"
                     onClick={handleDownloadTranscript}
                     disabled={turns.length === 0 && !transcribedOutput}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] px-2.5 py-1.5 text-xs font-medium text-[#474D59] disabled:opacity-40 dark:border-[#2A3142] dark:text-[#CBD2DF]"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-2.5 py-1.5 text-xs font-medium text-[#474D59] disabled:opacity-40 dark:border-[#2A3142] dark:text-[#CBD2DF]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     Export MD
@@ -1073,7 +1073,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     type="button"
                     onClick={() => setTurns([])}
                     disabled={turns.length === 0}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1.5 text-xs font-medium text-[#6B7280] disabled:opacity-40 dark:border-[#2A3142]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--k-border)] px-2.5 py-1.5 text-xs font-medium text-[#6B7280] disabled:opacity-40 dark:border-[#2A3142]"
                   >
                     Clear
                   </button>
@@ -1082,7 +1082,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
 
               <div className="mt-4 max-h-[340px] space-y-3 overflow-y-auto pr-1">
                 {turns.length === 0 && !interimText ? (
-                  <div className="rounded-lg border border-dashed border-[#D5DBE5] p-6 text-center text-xs text-[#6B7280] dark:border-[#2A3142] dark:text-[#9CA3AF]">
+                  <div className="rounded-lg border border-dashed border-[var(--k-border)] p-6 text-center text-xs text-[#6B7280] dark:border-[#2A3142] dark:text-[#9CA3AF]">
                     Click Start Live Session to stream real-time 16kHz audio and receive 24kHz Gemini Live voice responses, or switch to TTS & Audio Studio to synthesize dual-speaker podcasts and transcribe clips.
                   </div>
                 ) : (
@@ -1091,10 +1091,10 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       key={turn.id}
                       className={`rounded-lg border p-3 text-sm ${
                         turn.speaker === 'user'
-                          ? 'border-[#DCE1EA] bg-[#F8FAFC] text-[#111318] dark:border-[#242B3B] dark:bg-[#161A23] dark:text-white'
+                          ? 'border-[#DCE1EA] bg-[#F8FAFC] text-[#111318] dark:border-[#242B3B] dark:bg-[var(--k-surface-muted)] dark:text-white'
                           : turn.speaker === 'tool'
                             ? 'border-[#BFDBFE] bg-[#EFF6FF] font-mono text-xs text-[#1E40AF] dark:border-[#1E3A8A] dark:bg-[#1E3A8A]/25 dark:text-[#93C5FD]'
-                            : 'border-[#E4E7EC] bg-white text-[#111318] dark:border-[#232938] dark:bg-[#0D1017] dark:text-[#E5E7EB]'
+                            : 'border-[var(--k-border)] bg-white text-[#111318] dark:bg-[#0D1017] dark:text-[#E5E7EB]'
                       }`}
                     >
                       <span className="mr-2 font-mono text-[11px] font-semibold uppercase text-[#6B7280] dark:text-[#9CA3AF]">
@@ -1113,7 +1113,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
             </div>
 
             {activeTab === 'assistant' && (
-              <div className="mt-4 flex items-center gap-2 border-t border-[#E4E7EC] pt-3 dark:border-[#1E2330]">
+              <div className="mt-4 flex items-center gap-2 border-t border-[var(--k-border)] pt-3 ">
                 <input
                   type="text"
                   value={textTurnInput}
@@ -1127,7 +1127,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       ? 'Send text turn into active voice session...'
                       : 'Start live session to inject text turns...'
                   }
-                  className="min-h-[40px] flex-1 rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-3 text-sm text-[#111318] disabled:opacity-50 dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                  className="min-h-[40px] flex-1 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-3 text-sm text-[#111318] disabled:opacity-50 dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                 />
                 <button
                   type="button"
@@ -1146,7 +1146,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
         /* TTS & AUDIO CLIP STUDIO */
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {/* Speech Studio Card */}
-          <div className="space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B]">
+          <div className="space-y-4 rounded-xl border border-[var(--k-border)] bg-white p-5 dark:bg-[var(--k-surface-muted)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
@@ -1157,7 +1157,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                 </p>
               </div>
 
-              <div className="inline-flex rounded-lg border border-[#D5DBE5] p-0.5 dark:border-[#2A3142]">
+              <div className="inline-flex rounded-lg border border-[var(--k-border)] p-0.5 dark:border-[#2A3142]">
                 <button
                   type="button"
                   onClick={() => setScreenplay((p) => ({...p, mode: 'single'}))}
@@ -1193,7 +1193,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, voiceName: e.target.value}))
                       }
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     >
                       {voices.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -1208,7 +1208,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       type="text"
                       value={screenplay.style}
                       onChange={(e) => setScreenplay((p) => ({...p, style: e.target.value}))}
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     />
                   </label>
                 </div>
@@ -1221,7 +1221,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     onChange={(e) =>
                       setScreenplay((p) => ({...p, singleText: e.target.value}))
                     }
-                    className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] p-2.5 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                    className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2.5 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                   />
                 </label>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1231,7 +1231,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       key={cue}
                       type="button"
                       onClick={() => insertCue('single', cue)}
-                      className="rounded border border-[#D5DBE5] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#111318] hover:border-[#1E40AF] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF]"
+                      className="rounded border border-[var(--k-border)] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#111318] hover:border-[#1E40AF] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]"
                     >
                       {cue}
                     </button>
@@ -1240,7 +1240,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 dark:border-[#232938] dark:bg-[#161A23]">
+                <div className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 dark:bg-[var(--k-surface-muted)]">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <input
                       type="text"
@@ -1249,7 +1249,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerAName: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     />
                     <select
                       aria-label="Speaker A voice"
@@ -1257,7 +1257,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerAVoice: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     >
                       {voices.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -1272,7 +1272,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerAStyle: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     />
                   </div>
                   <textarea
@@ -1282,11 +1282,11 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     onChange={(e) =>
                       setScreenplay((p) => ({...p, speakerAText: e.target.value}))
                     }
-                    className="mt-2 w-full rounded-lg border border-[#D5DBE5] bg-white p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                    className="mt-2 w-full rounded-lg border border-[var(--k-border)] bg-white p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                   />
                 </div>
 
-                <div className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 dark:border-[#232938] dark:bg-[#161A23]">
+                <div className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 dark:bg-[var(--k-surface-muted)]">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <input
                       type="text"
@@ -1295,7 +1295,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerBName: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     />
                     <select
                       aria-label="Speaker B voice"
@@ -1303,7 +1303,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerBVoice: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     >
                       {voices.map((v) => (
                         <option key={v.id} value={v.id}>
@@ -1318,7 +1318,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                       onChange={(e) =>
                         setScreenplay((p) => ({...p, speakerBStyle: e.target.value}))
                       }
-                      className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                      className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                     />
                   </div>
                   <textarea
@@ -1328,7 +1328,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                     onChange={(e) =>
                       setScreenplay((p) => ({...p, speakerBText: e.target.value}))
                     }
-                    className="mt-2 w-full rounded-lg border border-[#D5DBE5] bg-white p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
+                    className="mt-2 w-full rounded-lg border border-[var(--k-border)] bg-white p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-white"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-[#6B7280]">Insert cue (B):</span>
@@ -1337,7 +1337,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                         key={cue}
                         type="button"
                         onClick={() => insertCue('B', cue)}
-                        className="rounded border border-[#D5DBE5] bg-white px-2 py-0.5 font-mono text-[11px] text-[#111318] hover:border-[#1E40AF] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-[#CBD2DF]"
+                        className="rounded border border-[var(--k-border)] bg-white px-2 py-0.5 font-mono text-[11px] text-[#111318] hover:border-[#1E40AF] dark:border-[#2A3142] dark:bg-[#0D1017] dark:text-[#CBD2DF]"
                       >
                         {cue}
                       </button>
@@ -1358,7 +1358,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
             </button>
 
             {ttsAudioUrl && (
-              <div className="space-y-2 rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 dark:border-[#232938] dark:bg-[#161A23]">
+              <div className="space-y-2 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 dark:bg-[var(--k-surface-muted)]">
                 <div className="flex items-center justify-between text-xs text-[#474D59] dark:text-[#CBD2DF]">
                   <span className="font-mono">{ttsModelUsed}</span>
                   <a
@@ -1376,7 +1376,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Recorded / Uploaded Clip Transcriber */}
-          <div className="space-y-4 rounded-xl border border-[#E4E7EC] bg-white p-5 dark:border-[#1E2330] dark:bg-[#11141B]">
+          <div className="space-y-4 rounded-xl border border-[var(--k-border)] bg-white p-5 dark:bg-[var(--k-surface-muted)]">
             <div>
               <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
                 Audio Clip Recorder & File Transcriber
@@ -1393,7 +1393,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                 placeholder="e.g., Extract action items and architectural decisions..."
                 value={transcribePrompt}
                 onChange={(e) => setTranscribePrompt(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-3 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-3 py-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
               />
             </label>
 
@@ -1405,7 +1405,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                 className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold ${
                   isRecordingClip
                     ? 'bg-[#B91C1C] text-white'
-                    : 'border border-[#D5DBE5] bg-white text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white'
+                    : 'border border-[var(--k-border)] bg-white text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white'
                 }`}
               >
                 {isRecordingClip ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -1416,7 +1416,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
                 type="button"
                 disabled={transcribeBusy}
                 onClick={() => audioFileInputRef.current?.click()}
-                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-[#D5DBE5] bg-white px-4 py-2 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-[var(--k-border)] bg-white px-4 py-2 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
               >
                 <Upload className="h-4 w-4" />
                 {transcribeBusy ? 'Transcribing...' : 'Upload Audio File'}
@@ -1430,7 +1430,7 @@ export function VoiceCopilotModule({onNavigate}: AppModuleProps) {
               />
             </div>
 
-            <div className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 dark:border-[#232938] dark:bg-[#0D1017]">
+            <div className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 dark:bg-[#0D1017]">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF]">
                 Transcript Output
               </p>

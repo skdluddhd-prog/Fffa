@@ -172,7 +172,7 @@ brainRouter.post('/ask', requireAuthIfEnrolled, async (req: Request, res: Respon
     if (slots.length === 0) {
       sendEvent({
         type: 'error',
-        error: 'No active API keys configured in Settings > Secrets.',
+        error: 'No active API keys configured. Open AI Key Vault to add any AI provider key.',
       });
       res.end();
       return;

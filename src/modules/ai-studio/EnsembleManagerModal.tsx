@@ -27,6 +27,7 @@ import type {
   SpecialistAssignment,
 } from './types';
 import {createDefaultEnsembleConfig} from './chatStorage';
+import {ProviderVaultPanel} from '@/src/components/ai/ProviderVaultPanel';
 
 export type EnsembleManagerTab = 'king' | 'specialists' | 'council' | 'debate' | 'providers';
 
@@ -39,6 +40,7 @@ interface EnsembleManagerModalProps {
   config: EnsembleConfig;
   onChangeConfig: (next: EnsembleConfig) => void;
   initialTab?: EnsembleManagerTab;
+  onNavigateSecurity?: () => void;
 }
 
 const SECRET_GUIDE = [
@@ -87,6 +89,7 @@ export function EnsembleManagerModal({
   config,
   onChangeConfig,
   initialTab,
+  onNavigateSecurity,
 }: EnsembleManagerModalProps) {
   const [activeTab, setActiveTab] = useState<EnsembleManagerTab>(initialTab ?? 'king');
   const [newRoleName, setNewRoleName] = useState('');
@@ -273,11 +276,11 @@ export function EnsembleManagerModal({
       onClick={onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[#E4E7EC] bg-white text-[#111318] shadow-2xl dark:border-[#232938] dark:bg-[#11141B] dark:text-[#F1F3F5]"
+        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--k-border)] bg-white text-[#111318] shadow-2xl dark:bg-[var(--k-surface-muted)] dark:text-[#F1F3F5]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-[#E4E7EC] px-6 py-4 dark:border-[#1E2330]">
+        <div className="flex items-center justify-between gap-4 border-b border-[var(--k-border)] px-6 py-4 ">
           <div>
             <h2 id="ensemble-modal-title" className="font-display text-lg font-semibold">
               AI Command Center &amp; Multi-Agent Orchestration
@@ -291,14 +294,14 @@ export function EnsembleManagerModal({
             type="button"
             onClick={onClose}
             aria-label="Close AI command center"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E4E7EC] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] dark:border-[#232938] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B] dark:hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-[#E4E7EC] bg-[#FAFBFD] px-6 py-2.5 dark:border-[#1E2330] dark:bg-[#0E1117]">
+        <div className="flex flex-wrap items-center gap-1 border-b border-[var(--k-border)] bg-[var(--k-surface-muted)] px-6 py-2.5 dark:bg-[var(--k-surface)]">
           {(
             [
               {id: 'king', label: 'King & Failover', icon: Crown},
@@ -357,7 +360,7 @@ export function EnsembleManagerModal({
                         className={`flex w-full items-center justify-between gap-3 rounded-lg border p-3 text-left text-xs transition-colors ${
                           isKing
                             ? 'border-[#1E40AF] bg-[#1E40AF] text-white'
-                            : 'border-[#E4E7EC] bg-white hover:border-[#B6C0D0] dark:border-[#232938] dark:bg-[#161A23]'
+                            : 'border-[var(--k-border)] bg-white hover:border-[#B6C0D0] dark:bg-[var(--k-surface-muted)]'
                         }`}
                       >
                         <div className="min-w-0">
@@ -406,7 +409,7 @@ export function EnsembleManagerModal({
                     {config.fallbackTargets.map((fb, idx) => (
                       <li
                         key={targetKey(fb)}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-2.5 text-xs dark:border-[#232938] dark:bg-[#161A23]"
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2.5 text-xs "
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span className="font-mono text-[11px] font-semibold text-[#1E40AF] dark:text-[#60A5FA] tabular-nums">
@@ -448,13 +451,13 @@ export function EnsembleManagerModal({
                     ))}
                   </ul>
                 ) : (
-                  <p className="rounded-lg border border-dashed border-[#D5DBE5] p-4 text-xs text-[#6B7280] dark:border-[#232938]">
+                  <p className="rounded-lg border border-dashed border-[var(--k-border)] p-4 text-xs text-[#6B7280] ">
                     No manual backups pinned—the server will still automatically fall back to any
                     other active secret if the Primary King fails.
                   </p>
                 )}
 
-                <div className="border-t border-[#E4E7EC] pt-3 dark:border-[#1E2330]">
+                <div className="border-t border-[var(--k-border)] pt-3 ">
                   <p className="text-xs font-medium text-[#525866] dark:text-[#9CA3AF]">
                     Add or Remove Failover Candidates
                   </p>
@@ -480,7 +483,7 @@ export function EnsembleManagerModal({
                             className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                               included
                                 ? 'border-[#111318] bg-[#111318] text-white dark:border-[#1E40AF] dark:bg-[#1E40AF]'
-                                : 'border-[#E4E7EC] bg-white text-[#474D59] hover:border-[#9CA3AF] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]'
+                                : 'border-[var(--k-border)] bg-white text-[#474D59] hover:border-[#9CA3AF] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8]'
                             }`}
                           >
                             {included ? '✓ ' : '+ '}
@@ -513,7 +516,7 @@ export function EnsembleManagerModal({
                     value={newRoleName}
                     onChange={(e) => setNewRoleName(e.target.value)}
                     placeholder="New role (e.g. Security Review)..."
-                    className="rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                   />
                   <button
                     type="button"
@@ -527,7 +530,7 @@ export function EnsembleManagerModal({
                 </div>
               </div>
 
-              <div className="divide-y divide-[#E4E7EC] rounded-xl border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+              <div className="divide-y divide-[var(--k-border)] rounded-xl border border-[var(--k-border)] ">
                 {config.specialists.map((spec) => (
                   <div
                     key={spec.id}
@@ -566,7 +569,7 @@ export function EnsembleManagerModal({
                             providerName: matched?.providerName ?? slotId,
                           });
                         }}
-                        className="max-w-[260px] rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                        className="max-w-[260px] rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs text-[#111318] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       >
                         {!allTargets.some(
                           (t) => t.slotId === spec.slotId && t.model === spec.model,
@@ -613,7 +616,7 @@ export function EnsembleManagerModal({
                   <button
                     type="button"
                     onClick={handleSelectAllVerifiedCouncil}
-                    className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium hover:border-[#111318] dark:border-[#232938] dark:bg-[#161A23]"
+                    className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium hover:border-[#111318] "
                   >
                     1 Per Verified Provider
                   </button>
@@ -625,21 +628,21 @@ export function EnsembleManagerModal({
                         councilTargets: allTargets.filter((t) => t.verified),
                       })
                     }
-                    className="rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium hover:border-[#111318] dark:border-[#232938] dark:bg-[#161A23]"
+                    className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium hover:border-[#111318] "
                   >
                     Select All Verified
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeConfig({...config, councilTargets: []})}
-                    className="rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#525866] hover:text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-[#9CA3AF]"
+                    className="rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-medium text-[#525866] hover:text-[#111318] dark:bg-[#0B0D11] dark:text-[#9CA3AF]"
                   >
                     Clear
                   </button>
                 </div>
               </div>
 
-              <label className="flex items-center gap-3 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3.5 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+              <label className="flex items-center gap-3 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 text-xs ">
                 <input
                   type="checkbox"
                   checked={config.synthesizeCouncilWithKing}
@@ -671,7 +674,7 @@ export function EnsembleManagerModal({
                       className={`flex items-center justify-between gap-3 rounded-lg border p-3 text-left text-xs transition-colors ${
                         checked
                           ? 'border-[#1E40AF] bg-[#1E40AF]/10 text-[#111318] dark:border-[#60A5FA] dark:bg-[#1E40AF]/20 dark:text-white'
-                          : 'border-[#E4E7EC] bg-white text-[#474D59] hover:border-[#B6C0D0] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]'
+                          : 'border-[var(--k-border)] bg-white text-[#474D59] hover:border-[#B6C0D0] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8]'
                       }`}
                     >
                       <div className="min-w-0">
@@ -716,7 +719,7 @@ export function EnsembleManagerModal({
                     value={config.debateConfig.hardGlobalRules}
                     onChange={(e) => updateDebateConfig({hardGlobalRules: e.target.value})}
                     placeholder="e.g. 1. Strict TypeScript safety. 2. No extra paid dependencies. 3. Address failure recovery."
-                    className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] p-3 text-xs leading-relaxed text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 text-xs leading-relaxed text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                   />
                 </div>
 
@@ -725,7 +728,7 @@ export function EnsembleManagerModal({
                     Debate Execution Rules
                   </span>
 
-                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 text-xs ">
                     <input
                       type="checkbox"
                       checked={config.debateConfig.autoPerfectionEnabled}
@@ -741,7 +744,7 @@ export function EnsembleManagerModal({
                     </span>
                   </label>
 
-                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 text-xs ">
                     <input
                       type="checkbox"
                       checked={config.debateConfig.liveWatchdogEnabled}
@@ -757,7 +760,7 @@ export function EnsembleManagerModal({
                     </span>
                   </label>
 
-                  <label className="flex items-start gap-2.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]">
+                  <label className="flex items-start gap-2.5 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3 text-xs ">
                     <input
                       type="checkbox"
                       checked={config.debateConfig.voiceReadoutEnabled}
@@ -775,7 +778,7 @@ export function EnsembleManagerModal({
               </div>
 
               {/* Seat Roster Header & Add Seat */}
-              <div className="border-t border-[#E4E7EC] pt-5 dark:border-[#1E2330]">
+              <div className="border-t border-[var(--k-border)] pt-5 ">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="font-display text-sm font-semibold">
@@ -791,7 +794,7 @@ export function EnsembleManagerModal({
                     onClick={() =>
                       updateDebateConfig(createDefaultEnsembleConfig().debateConfig)
                     }
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-medium text-[#474D59] hover:text-[#111318] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Reset Default</span>
@@ -804,7 +807,7 @@ export function EnsembleManagerModal({
                     value={newSeatRole}
                     onChange={(e) => setNewSeatRole(e.target.value)}
                     placeholder="New seat role..."
-                    className="min-w-[180px] flex-1 rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="min-w-[180px] flex-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                   />
                   <select
                     value={newSeatParticipation}
@@ -812,7 +815,7 @@ export function EnsembleManagerModal({
                       setNewSeatParticipation(e.target.value as DebateParticipationType)
                     }
                     aria-label="New seat role type"
-                    className="rounded-lg border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                    className="rounded-lg border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:bg-[var(--k-surface-muted)] dark:text-white"
                   >
                     <option value="active">Active Debater</option>
                     <option value="targeted">Challenger</option>
@@ -830,7 +833,7 @@ export function EnsembleManagerModal({
                   </button>
                 </div>
 
-                <div className="mt-4 divide-y divide-[#E4E7EC] rounded-xl border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <div className="mt-4 divide-y divide-[var(--k-border)] rounded-xl border border-[var(--k-border)] ">
                   {config.debateConfig.seats.map((seat) => (
                     <div
                       key={seat.seatId}
@@ -853,7 +856,7 @@ export function EnsembleManagerModal({
                             handleUpdateDebateSeat(seat.seatId, {roleName: e.target.value})
                           }
                           aria-label="Seat role name"
-                          className="min-w-0 flex-1 rounded-md border border-[#E4E7EC] bg-[#F6F7F9] px-2.5 py-1.5 text-xs font-semibold text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                          className="min-w-0 flex-1 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[#111318] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                         />
                       </div>
 
@@ -866,7 +869,7 @@ export function EnsembleManagerModal({
                             })
                           }
                           aria-label={`Participation for ${seat.roleName}`}
-                          className="w-full rounded-md border border-[#D5DBE5] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                          className="w-full rounded-md border border-[var(--k-border)] bg-white px-2.5 py-1.5 text-xs text-[#111318] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           {(Object.keys(PARTICIPATION_LABELS) as DebateParticipationType[]).map(
                             (key) => (
@@ -887,7 +890,7 @@ export function EnsembleManagerModal({
                             handleUpdateDebateSeat(seat.seatId, {slotId, model});
                           }}
                           aria-label={`Model for ${seat.roleName}`}
-                          className="w-full rounded-md border border-[#D5DBE5] bg-white px-2.5 py-1.5 font-mono text-xs text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+                          className="w-full rounded-md border border-[var(--k-border)] bg-white px-2.5 py-1.5 font-mono text-xs text-[#111318] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           {!allTargets.some(
                             (t) => t.slotId === seat.slotId && t.model === seat.model,
@@ -911,7 +914,7 @@ export function EnsembleManagerModal({
                             handleUpdateDebateSeat(seat.seatId, {voicePersona: e.target.value})
                           }
                           aria-label={`Voice persona for ${seat.roleName}`}
-                          className="min-w-0 flex-1 rounded-md border border-[#D5DBE5] bg-white px-2 py-1.5 text-xs text-[#474D59] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8]"
+                          className="min-w-0 flex-1 rounded-md border border-[var(--k-border)] bg-white px-2 py-1.5 text-xs text-[#474D59] dark:bg-[var(--k-surface-muted)] dark:text-[#B4BCC8]"
                         >
                           {!VOICE_PERSONA_OPTIONS.includes(seat.voicePersona) && (
                             <option value={seat.voicePersona}>{seat.voicePersona}</option>
@@ -941,6 +944,11 @@ export function EnsembleManagerModal({
 
           {activeTab === 'providers' && (
             <div className="space-y-6">
+              <ProviderVaultPanel
+                onVaultChanged={onRefreshProviders}
+                onOpenSecurity={onNavigateSecurity}
+              />
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[200px]">
                   <Search
@@ -952,7 +960,7 @@ export function EnsembleManagerModal({
                     value={modelSearch}
                     onChange={(e) => setModelSearch(e.target.value)}
                     placeholder="Filter discovered models across all connected providers..."
-                    className="w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] py-2 pr-3 pl-9 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] py-2 pr-3 pl-9 text-xs text-[#111318] placeholder:text-[#8A94A6] focus:outline-2 focus:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
                   />
                 </div>
                 <button
@@ -983,7 +991,7 @@ export function EnsembleManagerModal({
                   return (
                     <div
                       key={slot.slotId}
-                      className="rounded-xl border border-[#E4E7EC] bg-[#FAFBFD] p-4 dark:border-[#232938] dark:bg-[#161A23]"
+                      className="rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-4 "
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -1025,7 +1033,7 @@ export function EnsembleManagerModal({
                             <span
                               key={m.id}
                               title={m.description}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] bg-white px-2.5 py-1 font-mono text-[11px] text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-[#E5E7EB]"
+                              className="inline-flex items-center gap-1 rounded-md border border-[var(--k-border)] bg-white px-2.5 py-1 font-mono text-[11px] text-[#111318] dark:bg-[#0B0D11] dark:text-[#E5E7EB]"
                             >
                               {m.id}
                             </span>
@@ -1034,7 +1042,7 @@ export function EnsembleManagerModal({
                       )}
 
                       {slot.configured && (
-                        <div className="mt-3 flex items-center gap-2 border-t border-[#E4E7EC] pt-3 dark:border-[#232938]">
+                        <div className="mt-3 flex items-center gap-2 border-t border-[var(--k-border)] pt-3 ">
                           <input
                             type="text"
                             value={customDraft}
@@ -1045,7 +1053,7 @@ export function EnsembleManagerModal({
                               }))
                             }
                             placeholder={`Set custom model ID as King on ${slot.providerName}...`}
-                            className="flex-1 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 font-mono text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                            className="flex-1 rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 font-mono text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                           />
                           <button
                             type="button"
@@ -1073,13 +1081,13 @@ export function EnsembleManagerModal({
               </div>
 
               {/* Supported Secrets Guide */}
-              <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#232938] dark:bg-[#0E1117]">
+              <div className="rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4">
                 <h4 className="font-display text-xs font-semibold text-[#111318] dark:text-white">
-                  Add Any AI Provider via Settings &gt; Secrets
+                  Unlimited Keys via AI Key Vault (or Optional Environment Variables)
                 </h4>
                 <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">
-                  Add any of these environment secrets in your workspace Settings &gt; Secrets
-                  panel, then click Verify All Secrets above:
+                  Paste any AI key in the Universal Vault panel above. If you prefer server
+                  environment variables instead, any of these are also auto-detected:
                 </p>
                 <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {SECRET_GUIDE.map((item) => (
@@ -1102,7 +1110,7 @@ export function EnsembleManagerModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC] px-6 py-3.5 dark:border-[#1E2330]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--k-border)] px-6 py-3.5 ">
           <div className="flex items-center gap-2 text-xs text-[#525866] dark:text-[#9CA3AF]">
             <span>
               Active King:{' '}
@@ -1164,7 +1172,7 @@ export function EnsembleManagerModal({
                 setBackupNotice('Config exported');
                 window.setTimeout(() => setBackupNotice(null), 2500);
               }}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[#111318] dark:text-white"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Export Config</span>
@@ -1173,7 +1181,7 @@ export function EnsembleManagerModal({
             <button
               type="button"
               onClick={() => importInputRef.current?.click()}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#FAFBFD] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-white"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:border-[#111318] dark:text-white"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Import</span>

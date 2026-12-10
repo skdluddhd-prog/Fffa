@@ -18,9 +18,13 @@ import {
   Palette,
   Grid2x2,
   Check,
+  Sparkles,
+  KeyRound,
 } from 'lucide-react';
 import type {AppModuleDefinition, AppModuleId} from '@/src/core/types';
 import type {WorkspacePalette, WorkspacePaletteId} from '@/src/core/themePalette';
+import {useA2ui} from '@/src/core/a2uiContext';
+import {A2uiHeaderActions} from '@/src/components/a2ui/A2uiRenderer';
 
 interface AppShellProps {
   modules: AppModuleDefinition[];
@@ -69,6 +73,12 @@ function ModuleIcon({
   if (icon === 'mic') {
     return <Mic className={className} aria-hidden="true" />;
   }
+  if (icon === 'sparkles') {
+    return <Sparkles className={className} aria-hidden="true" />;
+  }
+  if (icon === 'key') {
+    return <KeyRound className={className} aria-hidden="true" />;
+  }
   return <LayoutGrid className={className} aria-hidden="true" />;
 }
 
@@ -91,9 +101,20 @@ export function AppShell({
   onSelectPalette,
   children,
 }: AppShellProps) {
+  const {config} = useA2ui();
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [colorPopoverOpen, setColorPopoverOpen] = useState(false);
   const colorPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const brandHeading = config.appearance.customHeading.trim() || 'Kestrel OS';
+  const sidebarOnRight = config.layout.sidebarPosition === 'right';
+  const headerActions = config.slots.headerActions;
+  const densityMainPadding =
+    config.appearance.density === 'compact'
+      ? 'px-2.5 pt-2.5 pb-20 sm:px-4 sm:pt-4 lg:p-5 lg:pb-8'
+      : config.appearance.density === 'spacious'
+        ? 'px-4 pt-5 pb-28 sm:px-6 sm:pt-7 lg:p-10 lg:pb-14'
+        : 'px-3 pt-3.5 pb-24 sm:px-5 sm:pt-5 lg:p-8 lg:pb-10';
 
   const activeModule = modules.find((m) => m.id === activeModuleId) ?? modules[0];
   const activePalette = palettes.find((p) => p.id === paletteId) ?? palettes[0];
@@ -141,21 +162,27 @@ export function AppShell({
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between border-r border-[var(--k-border)] bg-[var(--k-surface)]">
+    <div
+      className={`flex h-full flex-col justify-between bg-[var(--k-surface)] ${
+        sidebarOnRight ? 'border-l border-[var(--k-border)]' : 'border-r border-[var(--k-border)]'
+      }`}
+    >
       <div className="overflow-y-auto">
         {/* Workspace Identity */}
         <div className="flex h-14 items-center justify-between border-b border-[var(--k-border)] px-5">
           <button
             type="button"
             onClick={() => handleNavSelect('overview')}
-            className="flex items-center gap-2.5 font-display text-base font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--k-accent)]"
+            className="flex min-w-0 items-center gap-2.5 font-display text-base font-bold tracking-tight text-[#111318] dark:text-white whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--k-accent)]"
           >
             <span
               aria-hidden="true"
-              className="h-2.5 w-2.5 rounded-full"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white shadow-xs"
               style={{backgroundColor: activePalette.swatchHex}}
-            />
-            <span>Kestrel OS</span>
+            >
+              K
+            </span>
+            <span className="truncate">{brandHeading}</span>
           </button>
         </div>
 
@@ -261,12 +288,16 @@ export function AppShell({
   return (
     <div className="flex min-h-dvh text-[#111318] dark:text-[#F1F3F5]">
       {/* Desktop Persistent Sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside
+        className={`hidden w-64 shrink-0 lg:sticky lg:top-0 lg:block lg:h-screen ${
+          sidebarOnRight ? 'lg:order-2' : 'lg:order-1'
+        }`}
+      >
         {sidebarContent}
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={`flex min-w-0 flex-1 flex-col ${sidebarOnRight ? 'lg:order-1' : 'lg:order-2'}`}>
         {/* Compact Sticky Top App Bar (52px mobile / 56px desktop) */}
         <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 border-b border-[var(--k-border)] bg-[var(--k-surface)]/88 px-3.5 backdrop-blur-xl md:h-14 md:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -280,8 +311,8 @@ export function AppShell({
             </button>
 
             <div className="flex min-w-0 items-center gap-2 text-sm">
-              <span className="hidden text-[#6B7280] dark:text-[#8E98AC] sm:inline whitespace-nowrap shrink-0">
-                Kestrel
+              <span className="hidden max-w-[140px] truncate text-[#6B7280] dark:text-[#8E98AC] sm:inline shrink-0">
+                {brandHeading}
               </span>
               <span
                 aria-hidden="true"
@@ -296,6 +327,34 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {headerActions.length > 0 && (
+              <div className="hidden md:flex md:max-w-[360px] xl:max-w-[520px]">
+                <A2uiHeaderActions
+                  actions={headerActions}
+                  onNavigate={handleNavSelect}
+                  onOpenCommandPalette={onOpenCommandPalette}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => handleNavSelect('ai-vault')}
+              aria-label="Open AI Key Vault"
+              style={
+                activeModuleId === 'ai-vault'
+                  ? {backgroundColor: 'var(--k-accent)', borderColor: 'var(--k-accent)'}
+                  : undefined
+              }
+              className={`inline-flex h-10 min-w-[40px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors active:scale-95 sm:px-3 whitespace-nowrap shrink-0 ${
+                activeModuleId === 'ai-vault'
+                  ? 'text-white shadow-xs'
+                  : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#111318] hover:border-[var(--k-accent)] dark:text-white'
+              }`}
+            >
+              <KeyRound className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">AI Keys</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenCommandPalette}
@@ -379,71 +438,94 @@ export function AppShell({
           </div>
         </header>
 
+        {/* Mobile Header Actions Strip (prevents 375px header overflow) */}
+        {headerActions.length > 0 && (
+          <div className="border-b border-[var(--k-border)] bg-[var(--k-surface)]/75 px-3.5 py-2 md:hidden">
+            <A2uiHeaderActions
+              actions={headerActions}
+              onNavigate={handleNavSelect}
+              onOpenCommandPalette={onOpenCommandPalette}
+            />
+          </div>
+        )}
+
         {/* Active Module Viewport (Bottom-padded on mobile to clear Fixed Bottom Tab Bar) */}
-        <main className="flex-1 px-3 pt-3.5 pb-24 sm:px-5 sm:pt-5 lg:p-8 lg:pb-10">
+        <main className={`flex-1 ${densityMainPadding}`}>
           <div className="mx-auto w-full max-w-[1200px]">{children}</div>
         </main>
       </div>
 
       {/* Mobile Fixed Thumb-Zone Bottom Tab Bar (< 1024px) */}
-      <nav
-        aria-label="Primary phone navigation"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--k-border)] bg-[var(--k-surface)]/92 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
-      >
-        <div className="grid h-[60px] grid-cols-5 items-stretch">
-          {PHONE_PRIMARY_TABS.map((tab) => {
-            const mod = modules.find((m) => m.id === tab.id);
-            if (!mod) return null;
-            const isActive = activeModuleId === tab.id;
-            return (
+      {(() => {
+        const visibleTabs = PHONE_PRIMARY_TABS.filter((tab) =>
+          modules.some((m) => m.id === tab.id),
+        );
+        return (
+          <nav
+            aria-label="Primary phone navigation"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--k-border)] bg-[var(--k-surface)]/92 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] lg:hidden"
+          >
+            <div
+              className="grid h-[60px] items-stretch"
+              style={{
+                gridTemplateColumns: `repeat(${visibleTabs.length + 1}, minmax(0, 1fr))`,
+              }}
+            >
+              {visibleTabs.map((tab) => {
+                const mod = modules.find((m) => m.id === tab.id);
+                if (!mod) return null;
+                const isActive = activeModuleId === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleNavSelect(tab.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors active:scale-95 ${
+                      isActive
+                        ? 'text-[var(--k-accent)] dark:text-[#60A5FA]'
+                        : 'text-[#525866] dark:text-[#9CA3AF]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
+                        isActive
+                          ? 'bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-white'
+                          : ''
+                      }`}
+                    >
+                      <ModuleIcon icon={mod.icon} className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="truncate leading-none">{tab.shortLabel}</span>
+                  </button>
+                );
+              })}
+
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => handleNavSelect(tab.id)}
-                aria-current={isActive ? 'page' : undefined}
+                onClick={() => setMobileSheetOpen(true)}
+                aria-expanded={mobileSheetOpen}
                 className={`flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors active:scale-95 ${
-                  isActive
+                  !isPrimaryPhoneTab || mobileSheetOpen
                     ? 'text-[var(--k-accent)] dark:text-[#60A5FA]'
                     : 'text-[#525866] dark:text-[#9CA3AF]'
                 }`}
               >
                 <span
                   className={`inline-flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                    isActive
+                    !isPrimaryPhoneTab || mobileSheetOpen
                       ? 'bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-white'
                       : ''
                   }`}
                 >
-                  <ModuleIcon icon={mod.icon} className="h-[18px] w-[18px]" />
+                  <Grid2x2 className="h-[18px] w-[18px]" aria-hidden="true" />
                 </span>
-                <span className="truncate leading-none">{tab.shortLabel}</span>
+                <span className="truncate leading-none">Apps</span>
               </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => setMobileSheetOpen(true)}
-            aria-expanded={mobileSheetOpen}
-            className={`flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors active:scale-95 ${
-              !isPrimaryPhoneTab || mobileSheetOpen
-                ? 'text-[var(--k-accent)] dark:text-[#60A5FA]'
-                : 'text-[#525866] dark:text-[#9CA3AF]'
-            }`}
-          >
-            <span
-              className={`inline-flex h-7 w-11 items-center justify-center rounded-full transition-colors ${
-                !isPrimaryPhoneTab || mobileSheetOpen
-                  ? 'bg-[var(--k-accent-soft)] text-[var(--k-accent)] dark:text-white'
-                  : ''
-              }`}
-            >
-              <Grid2x2 className="h-[18px] w-[18px]" aria-hidden="true" />
-            </span>
-            <span className="truncate leading-none">Apps</span>
-          </button>
-        </div>
-      </nav>
+            </div>
+          </nav>
+        );
+      })()}
 
       {/* Phone Rounded Bottom Sheet: All Apps + Appearance & Colors */}
       {mobileSheetOpen && (

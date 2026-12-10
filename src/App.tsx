@@ -1,103 +1,96 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {AppModuleId} from '@/src/core/types';
-import {
-  getPaletteById,
-  PALETTE_STORAGE_KEY,
-  WORKSPACE_PALETTES,
-  type WorkspacePaletteId,
-} from '@/src/core/themePalette';
+import {WORKSPACE_PALETTES} from '@/src/core/themePalette';
 import {APP_MODULES} from '@/src/modules/appRegistry';
 import {AppShell} from '@/src/components/layout/AppShell';
 import {CommandPalette} from '@/src/components/CommandPalette';
 import {AuthProvider} from '@/src/core/authContext';
+import {A2uiProvider, useA2ui} from '@/src/core/a2uiContext';
+import {A2uiToastBanner} from '@/src/components/a2ui/A2uiRenderer';
 
-const THEME_STORAGE_KEY = 'kestrel_workspace_theme';
+const PROTECTED_MODULE_IDS = new Set(['ai-vault', 'self-evolve', 'security']);
 
-export default function App() {
+function WorkspaceRoot() {
+  const {
+    config,
+    hydrated,
+    isDark,
+    effectivePaletteId,
+    toggleThemeQuick,
+    selectPaletteQuick,
+  } = useA2ui();
+
   const [activeModuleId, setActiveModuleId] = useState<AppModuleId>('ai-studio');
   const [commandOpen, setCommandOpen] = useState(false);
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'dark') return true;
-      if (saved === 'light') return false;
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
-    } catch {
-      return false;
-    }
-  });
-  const [paletteId, setPaletteId] = useState<WorkspacePaletteId>(() => {
-    try {
-      const saved = window.localStorage.getItem(PALETTE_STORAGE_KEY);
-      return getPaletteById(saved).id;
-    } catch {
-      return 'arctic-cobalt';
-    }
-  });
+  const userNavigatedRef = useRef(false);
+  const appliedInitialDefaultRef = useRef(false);
+
+  const visibleModules = useMemo(() => {
+    const hidden = new Set(config.layout.hiddenModules);
+    return APP_MODULES.filter(
+      (mod) => PROTECTED_MODULE_IDS.has(mod.id) || !hidden.has(mod.id),
+    );
+  }, [config.layout.hiddenModules]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    if (!hydrated || appliedInitialDefaultRef.current || userNavigatedRef.current) return;
+    appliedInitialDefaultRef.current = true;
+    const desired = config.layout.defaultModule;
+    if (desired && visibleModules.some((m) => m.id === desired)) {
+      setActiveModuleId(desired as AppModuleId);
     }
+  }, [config.layout.defaultModule, hydrated, visibleModules]);
 
-    const palette = getPaletteById(paletteId);
-    const tokens = isDark ? palette.dark : palette.light;
-    root.style.setProperty('--k-bg', tokens.bg);
-    root.style.setProperty('--k-bg-glow', tokens.bgGlow);
-    root.style.setProperty('--k-surface', tokens.surface);
-    root.style.setProperty('--k-surface-muted', tokens.surfaceMuted);
-    root.style.setProperty('--k-border', tokens.border);
-    root.style.setProperty('--k-accent', tokens.accent);
-    root.style.setProperty('--k-accent-hover', tokens.accentHover);
-    root.style.setProperty('--k-accent-soft', tokens.accentSoft);
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', tokens.themeColor);
-    }
-
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
-      window.localStorage.setItem(PALETTE_STORAGE_KEY, palette.id);
-    } catch {
-      // Ignore storage errors cleanly
-    }
-  }, [isDark, paletteId]);
+  const handleSelectModule = (id: AppModuleId) => {
+    userNavigatedRef.current = true;
+    setActiveModuleId(id);
+  };
 
   const activeModule =
-    APP_MODULES.find((mod) => mod.id === activeModuleId) ?? APP_MODULES[0];
+    visibleModules.find((mod) => mod.id === activeModuleId) ??
+    visibleModules[0] ??
+    APP_MODULES[0];
   const ActiveComponent = activeModule.component;
 
   return (
-    <AuthProvider>
+    <>
       <AppShell
-        modules={APP_MODULES}
+        modules={visibleModules}
         activeModuleId={activeModule.id}
-        onSelectModule={setActiveModuleId}
+        onSelectModule={handleSelectModule}
         onOpenCommandPalette={() => setCommandOpen(true)}
         isDark={isDark}
-        onToggleTheme={() => setIsDark((prev) => !prev)}
-        paletteId={paletteId}
+        onToggleTheme={toggleThemeQuick}
+        paletteId={effectivePaletteId}
         palettes={WORKSPACE_PALETTES}
-        onSelectPalette={setPaletteId}
+        onSelectPalette={selectPaletteQuick}
       >
-        <ActiveComponent onNavigate={setActiveModuleId} />
+        <ActiveComponent onNavigate={handleSelectModule} />
       </AppShell>
 
       <CommandPalette
         isOpen={commandOpen}
         onClose={() => setCommandOpen(false)}
-        modules={APP_MODULES}
-        onSelectModule={setActiveModuleId}
+        modules={visibleModules}
+        onSelectModule={handleSelectModule}
         isDark={isDark}
-        onToggleTheme={() => setIsDark((prev) => !prev)}
-        paletteId={paletteId}
+        onToggleTheme={toggleThemeQuick}
+        paletteId={effectivePaletteId}
         palettes={WORKSPACE_PALETTES}
-        onSelectPalette={setPaletteId}
+        onSelectPalette={selectPaletteQuick}
       />
+
+      <A2uiToastBanner />
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <A2uiProvider>
+        <WorkspaceRoot />
+      </A2uiProvider>
     </AuthProvider>
   );
 }

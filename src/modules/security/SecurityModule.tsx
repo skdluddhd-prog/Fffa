@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {
   browserSupportsWebAuthn,
   platformAuthenticatorIsAvailable,
@@ -12,6 +12,7 @@ import type {
 import {
   Fingerprint,
   KeyRound,
+  Lock,
   ShieldCheck,
   ShieldAlert,
   Trash2,
@@ -19,6 +20,8 @@ import {
   RefreshCw,
   CheckCircle2,
   Info,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import type {AppModuleProps} from '@/src/core/types';
 import {useAuth} from '@/src/core/authContext';
@@ -36,21 +39,38 @@ interface EnrolledCredential {
 export function SecurityModule(_props: AppModuleProps) {
   const {
     authenticated,
+    authMethod,
     user,
     enrolledPasskeys,
-    lockedByPasskey,
+    ownerLocked,
+    ownerClaimed,
+    passcodeEnvConfigured,
+    ownerEmail,
     rpID,
     origin,
     token,
     refreshSession,
     applyAuthenticatedToken,
+    claimOwnerPasscode,
+    loginWithPasscode,
+    updateOwnerPasscode,
     logout,
     getAuthHeaders,
   } = useAuth();
 
   const [username, setUsername] = useState('owner');
   const [displayName, setDisplayName] = useState('Workspace Owner');
-  const [busyAction, setBusyAction] = useState<'register' | 'login' | 'list' | null>(null);
+
+  // Owner Passcode state
+  const [passcodeEmailInput, setPasscodeEmailInput] = useState('');
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [confirmPasscodeInput, setConfirmPasscodeInput] = useState('');
+  const [newPasscodeInput, setNewPasscodeInput] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+
+  const [busyAction, setBusyAction] = useState<
+    'register' | 'login' | 'list' | 'passcode-claim' | 'passcode-login' | 'passcode-rotate' | null
+  >(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [credentials, setCredentials] = useState<EnrolledCredential[]>([]);
@@ -63,6 +83,12 @@ export function SecurityModule(_props: AppModuleProps) {
       return true;
     }
   });
+
+  useEffect(() => {
+    if (ownerEmail && !passcodeEmailInput) {
+      setPasscodeEmailInput(ownerEmail);
+    }
+  }, [ownerEmail, passcodeEmailInput]);
 
   useEffect(() => {
     if (authenticated && user?.username) {
@@ -121,11 +147,96 @@ export function SecurityModule(_props: AppModuleProps) {
     }
   }, [authenticated, token, loadCredentials]);
 
-  const enrollmentLocked = lockedByPasskey && !authenticated;
+  const enrollmentLocked = ownerLocked && !authenticated;
+  const passcodeAlreadyConfigured = ownerClaimed || passcodeEnvConfigured;
+
+  const handleClaimOwner = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (passcodeInput.trim().length < 8) {
+      setErrorMessage('Owner passcode must be at least 8 characters long.');
+      return;
+    }
+    if (passcodeInput.trim() !== confirmPasscodeInput.trim()) {
+      setErrorMessage('Passcode confirmation did not match.');
+      return;
+    }
+    setBusyAction('passcode-claim');
+    try {
+      const res = await claimOwnerPasscode({
+        ownerEmail: passcodeEmailInput.trim() || 'owner@kestrel.local',
+        displayName: displayName.trim() || 'Workspace Owner',
+        passcode: passcodeInput.trim(),
+      });
+      if (!res.ok) {
+        setErrorMessage(res.error || 'Could not claim Owner Lock.');
+        return;
+      }
+      setPasscodeInput('');
+      setConfirmPasscodeInput('');
+      setStatusMessage(
+        'Owner Lock claimed and active. You can now store unlimited AI keys and enroll a backup biometric passkey.',
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePasscodeLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (!passcodeInput.trim()) {
+      setErrorMessage('Enter your Owner Passcode.');
+      return;
+    }
+    setBusyAction('passcode-login');
+    try {
+      const res = await loginWithPasscode({
+        passcode: passcodeInput.trim(),
+        ownerEmail: passcodeEmailInput.trim() || undefined,
+      });
+      if (!res.ok) {
+        setErrorMessage(res.error || 'Invalid Owner Passcode.');
+        return;
+      }
+      setPasscodeInput('');
+      setStatusMessage('Owner Passcode verified. Private session unlocked.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRotatePasscode = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (newPasscodeInput.trim().length < 8) {
+      setErrorMessage('New Owner Passcode must be at least 8 characters.');
+      return;
+    }
+    setBusyAction('passcode-rotate');
+    try {
+      const res = await updateOwnerPasscode({
+        newPasscode: newPasscodeInput.trim(),
+        ownerEmail: passcodeEmailInput.trim() || undefined,
+        displayName: displayName.trim() || undefined,
+      });
+      if (!res.ok) {
+        setErrorMessage(res.error || 'Failed to update passcode.');
+        return;
+      }
+      setNewPasscodeInput('');
+      setStatusMessage('Owner Passcode updated securely.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleRegisterPasskey = async () => {
     if (enrollmentLocked) {
-      setErrorMessage('Unlock with an existing passkey first to enroll another device.');
+      setErrorMessage('Unlock with your Owner Passcode or an existing passkey first.');
       return;
     }
     setErrorMessage(null);
@@ -175,7 +286,7 @@ export function SecurityModule(_props: AppModuleProps) {
       const raw = err instanceof Error ? err.message : 'Passkey registration cancelled.';
       setErrorMessage(
         raw.includes('NotAllowedError') || raw.includes('permissions')
-          ? `${raw} — Note: some browsers restrict WebAuthn inside embedded preview iframes; open the app directly in its own browser tab to test hardware biometrics.`
+          ? `${raw} — Note: some browsers restrict WebAuthn inside embedded preview iframes; use Owner Passcode inside iframes or open in a standalone browser tab for hardware biometrics.`
           : raw,
       );
     } finally {
@@ -260,17 +371,17 @@ export function SecurityModule(_props: AppModuleProps) {
       <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-4 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)]">
               <Fingerprint className="h-4 w-4" aria-hidden="true" />
-              <span>WebAuthn Biometric Access</span>
+              <span>Owner Passcode &amp; WebAuthn Passkey Lock</span>
             </div>
             <h1 className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:text-2xl">
-              Passkey Security &amp; Owner Authentication
+              Private Owner Security &amp; Access Control
             </h1>
             <p className="mt-1.5 max-w-2xl text-xs text-[#474D59] dark:text-[#B4BCC8] sm:text-sm">
-              Enroll your fingerprint, Face ID, or hardware security key. Public keys sync across
-              Neon and Supabase, and once enrolled, system mutations require a verified passkey
-              session.
+              Lock your AI Key Vault and 3-Layer Self-Evolving workspace behind a scrypt-hashed
+              Owner Passcode and hardware/biometric Passkeys. Synced across Neon, Supabase, and
+              encrypted local storage.
             </p>
           </div>
 
@@ -278,15 +389,17 @@ export function SecurityModule(_props: AppModuleProps) {
             {authenticated ? (
               <div className="flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs font-medium text-[#166534] dark:border-[#14532D] dark:bg-[#052E16]/40 dark:text-[#4ADE80]">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                <span>Unlocked ({user?.username})</span>
+                <span>
+                  Unlocked · {user?.username} ({authMethod === 'passcode' ? 'Passcode' : 'Passkey'})
+                </span>
               </div>
             ) : (
               <div className="flex items-center gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E] dark:border-[#78350F] dark:bg-[#451A03]/30 dark:text-[#FCD34D]">
                 <ShieldAlert className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {lockedByPasskey
-                    ? 'Locked — Passkey Required'
-                    : 'Open Preview (No Passkey Enrolled)'}
+                  {ownerLocked
+                    ? 'Locked — Owner Unlock Required'
+                    : 'Unclaimed — Set Owner Passcode First'}
                 </span>
               </div>
             )}
@@ -295,7 +408,7 @@ export function SecurityModule(_props: AppModuleProps) {
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1F2533]"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:bg-[var(--k-surface-muted)] dark:text-white dark:hover:bg-[#1F2533]"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Lock Session</span>
@@ -305,11 +418,15 @@ export function SecurityModule(_props: AppModuleProps) {
         </div>
 
         {/* Capability Strip */}
-        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E4E7EC] pt-4 text-xs dark:border-[#1E2330] sm:grid-cols-4">
+        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[var(--k-border)] pt-4 text-xs sm:grid-cols-4">
           <div>
-            <p className="text-[#6B7280] dark:text-[#9CA3AF]">Browser WebAuthn</p>
+            <p className="text-[#6B7280] dark:text-[#9CA3AF]">Owner Passcode Lock</p>
             <p className="mt-0.5 font-mono font-medium text-[#111318] dark:text-white">
-              {webauthnSupported ? 'Supported' : 'Unavailable'}
+              {passcodeEnvConfigured
+                ? 'Active (Env Secret)'
+                : ownerClaimed
+                  ? 'Active (scrypt Claimed)'
+                  : 'Not Claimed'}
             </p>
           </div>
           <div>
@@ -319,7 +436,9 @@ export function SecurityModule(_props: AppModuleProps) {
                 ? 'Checking...'
                 : platformBioReady
                   ? 'Available'
-                  : 'Hardware Key Only'}
+                  : webauthnSupported
+                    ? 'Hardware Key Only'
+                    : 'Unavailable'}
             </p>
           </div>
           <div>
@@ -341,9 +460,9 @@ export function SecurityModule(_props: AppModuleProps) {
         <div className="flex items-start gap-2.5 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-4 text-xs text-[#1E3A8A] dark:border-[#1E3A8A] dark:bg-[#172554]/40 dark:text-[#BFDBFE]">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p className="leading-relaxed">
-            Running inside an embedded preview frame. If your browser blocks Touch ID / Face ID
-            inside an iframe, open the app URL directly in a standalone browser tab to enroll and
-            test hardware biometrics against <span className="font-mono">{origin}</span>.
+            Running inside an embedded preview frame. Owner Passcode works seamlessly inside any
+            preview frame, while hardware Touch ID / Face ID passkeys may require opening the app
+            in its own standalone tab against <span className="font-mono">{origin}</span>.
           </p>
         </div>
       )}
@@ -361,15 +480,233 @@ export function SecurityModule(_props: AppModuleProps) {
         </div>
       )}
 
-      {/* Main Two-Column Grid */}
+      {/* Owner Passcode Card (Primary Universal Lock) */}
+      <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--k-border)] pb-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-medium text-[var(--k-accent)]">
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span>Primary Owner Lock · Works Everywhere</span>
+            </div>
+            <h2 className="mt-1 font-display text-lg font-semibold text-[#111318] dark:text-white">
+              {authenticated
+                ? 'Manage Owner Passcode'
+                : passcodeAlreadyConfigured
+                  ? 'Unlock with Owner Passcode'
+                  : 'First-Run Setup: Claim Private Owner Lock'}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#525866] dark:text-[#9CA3AF]">
+              {authenticated
+                ? `Active owner handle: ${ownerEmail || user?.username || 'owner'}`
+                : passcodeAlreadyConfigured
+                  ? 'Enter your master Owner Passcode to issue a 12-hour in-memory Bearer session.'
+                  : 'Set your master Owner Email & Passcode (min 8 chars) to lock the AI Key Vault and Self-Evolve engine.'}
+            </p>
+          </div>
+        </div>
+
+        {!authenticated && !passcodeAlreadyConfigured && (
+          <form onSubmit={(e) => void handleClaimOwner(e)} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label
+                htmlFor="owner-claim-email"
+                className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+              >
+                Owner Email
+              </label>
+              <input
+                id="owner-claim-email"
+                type="email"
+                value={passcodeEmailInput}
+                onChange={(e) => setPasscodeEmailInput(e.target.value)}
+                placeholder="you@example.com"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="owner-claim-passcode"
+                className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+              >
+                Master Passcode (min 8)
+              </label>
+              <div className="relative mt-1">
+                <input
+                  id="owner-claim-passcode"
+                  type={showPasscode ? 'text' : 'password'}
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  placeholder="Enter strong passcode..."
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] pr-10 pl-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((v) => !v)}
+                  aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#6B7280] hover:text-[#111318] dark:hover:text-white"
+                >
+                  {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="owner-claim-confirm"
+                className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+              >
+                Confirm Passcode
+              </label>
+              <input
+                id="owner-claim-confirm"
+                type={showPasscode ? 'text' : 'password'}
+                value={confirmPasscodeInput}
+                onChange={(e) => setConfirmPasscodeInput(e.target.value)}
+                placeholder="Re-enter passcode..."
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+              />
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--k-accent-hover)] disabled:opacity-40"
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{busyAction === 'passcode-claim' ? 'Claiming...' : 'Claim Owner Lock'}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {!authenticated && passcodeAlreadyConfigured && (
+          <form onSubmit={(e) => void handlePasscodeLogin(e)} className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="owner-login-email"
+                className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+              >
+                Owner Email (optional verification)
+              </label>
+              <input
+                id="owner-login-email"
+                type="email"
+                value={passcodeEmailInput}
+                onChange={(e) => setPasscodeEmailInput(e.target.value)}
+                placeholder={ownerEmail || 'owner@kestrel.local'}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="owner-login-passcode"
+                className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+              >
+                Master Passcode
+              </label>
+              <div className="relative mt-1">
+                <input
+                  id="owner-login-passcode"
+                  type={showPasscode ? 'text' : 'password'}
+                  value={passcodeInput}
+                  onChange={(e) => setPasscodeInput(e.target.value)}
+                  placeholder="Enter Owner Passcode..."
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] pr-10 pl-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasscode((v) => !v)}
+                  aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-[#6B7280] hover:text-[#111318] dark:hover:text-white"
+                >
+                  {showPasscode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={busyAction !== null || !passcodeInput.trim()}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--k-accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--k-accent-hover)] disabled:opacity-40"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{busyAction === 'passcode-login' ? 'Unlocking...' : 'Unlock Workspace'}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {authenticated && (
+          <div className="mt-4">
+            {passcodeEnvConfigured ? (
+              <p className="rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3 text-xs text-[#1E3A8A] dark:border-[#1E3A8A] dark:bg-[#172554]/30 dark:text-[#BFDBFE]">
+                <code>OWNER_PASSCODE</code> environment variable is overriding local passcode
+                rotation. Update <code>OWNER_PASSCODE</code> in your server environment if you wish
+                to change your master passcode.
+              </p>
+            ) : (
+              <form onSubmit={(e) => void handleRotatePasscode(e)} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="owner-rotate-email"
+                    className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+                  >
+                    Owner Email
+                  </label>
+                  <input
+                    id="owner-rotate-email"
+                    type="email"
+                    value={passcodeEmailInput}
+                    onChange={(e) => setPasscodeEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="owner-rotate-passcode"
+                    className="block text-xs font-medium text-[#474D59] dark:text-[#B4BCC8]"
+                  >
+                    New Passcode (min 8 chars)
+                  </label>
+                  <input
+                    id="owner-rotate-passcode"
+                    type="password"
+                    value={newPasscodeInput}
+                    onChange={(e) => setNewPasscodeInput(e.target.value)}
+                    placeholder="Enter new passcode..."
+                    className="mt-1 min-h-[44px] w-full rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 font-mono text-xs text-[#111318] focus:outline-2 focus:outline-[var(--k-accent)] dark:text-white"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    disabled={busyAction !== null || newPasscodeInput.trim().length < 8}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-4 py-2 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] disabled:opacity-40 dark:text-white"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{busyAction === 'passcode-rotate' ? 'Updating...' : 'Rotate Owner Passcode'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Main Two-Column Grid: WebAuthn Passkeys */}
       <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Left: Enroll & Sign In */}
         <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-5">
           <h2 className="font-display text-lg font-semibold text-[#111318] dark:text-white">
-            Register or Unlock
+            Biometric Passkeys (WebAuthn)
           </h2>
           <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">
-            Private owner identity stored in Neon + Supabase.
+            Hardware Face ID / Touch ID public keys stored in Neon + Supabase.
           </p>
 
           <div className="mt-4 space-y-3.5">
@@ -410,7 +747,8 @@ export function SecurityModule(_props: AppModuleProps) {
 
             {enrollmentLocked && (
               <p className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-[11px] text-[#92400E] dark:border-[#78350F] dark:bg-[#451A03]/30 dark:text-[#FCD34D]">
-                Passkey protection is active. Unlock with an existing passkey before registering an additional device.
+                Owner lock is active. Unlock with your Passcode or existing Passkey before registering
+                a new biometric device.
               </p>
             )}
 
@@ -427,7 +765,7 @@ export function SecurityModule(_props: AppModuleProps) {
 
               <button
                 type="button"
-                disabled={!webauthnSupported || busyAction !== null}
+                disabled={!webauthnSupported || busyAction !== null || enrolledPasskeys === 0}
                 onClick={() => void handlePasskeyLogin()}
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-4 py-2 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] disabled:cursor-not-allowed disabled:opacity-40 dark:text-white"
               >
@@ -468,7 +806,7 @@ export function SecurityModule(_props: AppModuleProps) {
           {!authenticated ? (
             <div className="py-10 text-center">
               <p className="text-sm font-medium text-[#111318] dark:text-white">
-                Unlock with a passkey to inspect or revoke credentials
+                Unlock as Owner to inspect or revoke passkeys
               </p>
               <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">
                 Credential management routes require a verified Bearer session.
@@ -477,14 +815,14 @@ export function SecurityModule(_props: AppModuleProps) {
           ) : credentials.length === 0 ? (
             <div className="py-10 text-center">
               <p className="text-sm font-medium text-[#111318] dark:text-white">
-                No passkeys listed for this account
+                No biometric passkeys enrolled yet
               </p>
               <p className="mt-1 text-xs text-[#525866] dark:text-[#9CA3AF]">
-                Click Enroll Passkey on the left to bind your device biometric key.
+                Optional: Click Add Backup Passkey on the left to bind Touch ID / Face ID.
               </p>
             </div>
           ) : (
-            <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+            <ul className="divide-y divide-[var(--k-border)]">
               {credentials.map((cred) => (
                 <li key={cred.id} className="flex items-center justify-between gap-4 py-3.5">
                   <div className="min-w-0">

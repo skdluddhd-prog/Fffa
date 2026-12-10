@@ -22,6 +22,7 @@ import {
 } from '../db/dualDb.ts';
 import {
   extractBearerToken,
+  isPasscodeLockActive,
   issueSessionToken,
   requireAuth,
   requireAuthIfEnrolled,
@@ -29,6 +30,12 @@ import {
   verifySessionToken,
   type AuthenticatedRequest,
 } from './authSession.ts';
+import {getOwnerSecuritySync, saveOwnerSecurity} from '../db/evolveStore.ts';
+import {
+  hashPasscode,
+  verifyEnvPasscode,
+  verifyPasscodeHash,
+} from '../security/vaultCrypto.ts';
 
 interface PendingChallenge {
   challenge: string;
@@ -166,11 +173,20 @@ authRouter.get('/session', async (req: Request, res: Response) => {
   const token = extractBearerToken(req);
   const session = token ? verifySessionToken(token) : null;
   const rp = resolveRpContext(req);
+  const ownerConfig = getOwnerSecuritySync();
+  const envPasscodeSet = Boolean(process.env.OWNER_PASSCODE?.trim());
+  const ownerClaimed = Boolean(ownerConfig?.passcodeHash);
+  const configuredOwnerEmail =
+    process.env.OWNER_EMAIL?.trim().toLowerCase() ||
+    ownerConfig?.ownerEmail ||
+    '';
 
   try {
     const enrolledCount = await dualCountAllCredentials();
+    const passcodeActive = isPasscodeLockActive();
     res.json({
       authenticated: Boolean(session),
+      authMethod: session?.authMethod ?? null,
       user: session
         ? {
             id: session.userId,
@@ -181,6 +197,10 @@ authRouter.get('/session', async (req: Request, res: Response) => {
         : null,
       enrolledPasskeys: enrolledCount,
       lockedByPasskey: enrolledCount > 0,
+      ownerLocked: enrolledCount > 0 || passcodeActive,
+      ownerClaimed,
+      passcodeEnvConfigured: envPasscodeSet,
+      ownerEmail: configuredOwnerEmail,
       rpID: rp.rpID,
       origin: rp.origin,
     });
@@ -188,13 +208,195 @@ authRouter.get('/session', async (req: Request, res: Response) => {
     res.status(503).json({
       error: 'Authentication store is temporarily unavailable.',
       authenticated: false,
+      authMethod: null,
       user: null,
       enrolledPasskeys: 0,
       lockedByPasskey: true,
+      ownerLocked: true,
+      ownerClaimed,
+      passcodeEnvConfigured: envPasscodeSet,
+      ownerEmail: configuredOwnerEmail,
       rpID: rp.rpID,
       origin: rp.origin,
     });
   }
+});
+
+authRouter.post('/owner/claim', authRateLimit, async (req: Request, res: Response) => {
+  const envPasscodeSet = Boolean(process.env.OWNER_PASSCODE?.trim());
+  if (envPasscodeSet) {
+    res.status(409).json({
+      error: 'OWNER_PASSCODE secret is already configured. Unlock using your Owner Passcode.',
+    });
+    return;
+  }
+
+  const existing = getOwnerSecuritySync();
+  if (existing?.passcodeHash) {
+    res.status(409).json({
+      error: 'Owner Lock has already been claimed. Sign in with your Owner Passcode.',
+    });
+    return;
+  }
+
+  const body = req.body as {
+    ownerEmail?: unknown;
+    displayName?: unknown;
+    passcode?: unknown;
+  };
+  const passcode = typeof body?.passcode === 'string' ? body.passcode.trim() : '';
+  if (passcode.length < 8 || passcode.length > 128) {
+    res.status(400).json({
+      error: 'Owner passcode must be between 8 and 128 characters.',
+    });
+    return;
+  }
+
+  const rawEmail = typeof body?.ownerEmail === 'string' ? body.ownerEmail.trim().toLowerCase() : '';
+  const ownerEmail = rawEmail && rawEmail.includes('@') ? rawEmail.slice(0, 120) : 'owner@kestrel.local';
+  const displayName =
+    typeof body?.displayName === 'string' && body.displayName.trim()
+      ? body.displayName.trim().slice(0, 80)
+      : 'Workspace Owner';
+
+  try {
+    const now = new Date().toISOString();
+    const passcodeHash = hashPasscode(passcode);
+    await saveOwnerSecurity({
+      id: 'primary-owner',
+      ownerEmail,
+      displayName,
+      passcodeHash,
+      claimedAt: now,
+      updatedAt: now,
+    });
+
+    const user = await dualGetOrCreateUser(ownerEmail, displayName);
+    const issued = issueSessionToken(user, 'passcode');
+    res.json({
+      claimed: true,
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.display_name,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to claim owner lock.',
+    });
+  }
+});
+
+authRouter.post('/owner/login', authRateLimit, async (req: Request, res: Response) => {
+  const body = req.body as {ownerEmail?: unknown; passcode?: unknown};
+  const passcode = typeof body?.passcode === 'string' ? body.passcode.trim() : '';
+  if (!passcode) {
+    res.status(400).json({error: 'Owner passcode is required.'});
+    return;
+  }
+
+  const envPass = process.env.OWNER_PASSCODE?.trim();
+  const envEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  const existing = getOwnerSecuritySync();
+
+  if (envPass) {
+    if (!verifyEnvPasscode(passcode, envPass)) {
+      res.status(401).json({error: 'Invalid Owner Passcode.'});
+      return;
+    }
+    const targetEmail =
+      envEmail ||
+      existing?.ownerEmail ||
+      (typeof body?.ownerEmail === 'string' && body.ownerEmail.trim()
+        ? body.ownerEmail.trim().toLowerCase()
+        : 'owner@kestrel.local');
+    const user = await dualGetOrCreateUser(targetEmail, existing?.displayName || 'Workspace Owner');
+    const issued = issueSessionToken(user, 'passcode');
+    res.json({
+      authenticated: true,
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.display_name,
+      },
+    });
+    return;
+  }
+
+  if (!existing?.passcodeHash) {
+    res.status(404).json({
+      error: 'Owner Lock is not claimed yet. Use the First-Run Owner Setup form first.',
+    });
+    return;
+  }
+
+  const providedEmail =
+    typeof body?.ownerEmail === 'string' ? body.ownerEmail.trim().toLowerCase() : '';
+  if (providedEmail && existing.ownerEmail && providedEmail !== existing.ownerEmail.toLowerCase()) {
+    res.status(401).json({error: 'Owner email or passcode did not match.'});
+    return;
+  }
+
+  if (!verifyPasscodeHash(passcode, existing.passcodeHash)) {
+    res.status(401).json({error: 'Owner email or passcode did not match.'});
+    return;
+  }
+
+  const user = await dualGetOrCreateUser(existing.ownerEmail, existing.displayName);
+  const issued = issueSessionToken(user, 'passcode');
+  res.json({
+    authenticated: true,
+    token: issued.token,
+    expiresAt: issued.expiresAt,
+    user: {
+      id: user.id,
+      username: user.username,
+      displayName: user.display_name,
+    },
+  });
+});
+
+authRouter.post('/owner/passcode', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  if (process.env.OWNER_PASSCODE?.trim()) {
+    res.status(409).json({
+      error: 'OWNER_PASSCODE environment secret is overriding local passcode updates.',
+    });
+    return;
+  }
+
+  const body = req.body as {newPasscode?: unknown; ownerEmail?: unknown; displayName?: unknown};
+  const newPasscode = typeof body?.newPasscode === 'string' ? body.newPasscode.trim() : '';
+  if (newPasscode.length < 8 || newPasscode.length > 128) {
+    res.status(400).json({error: 'New passcode must be between 8 and 128 characters.'});
+    return;
+  }
+
+  const existing = getOwnerSecuritySync();
+  const nextEmail =
+    typeof body?.ownerEmail === 'string' && body.ownerEmail.includes('@')
+      ? body.ownerEmail.trim().toLowerCase().slice(0, 120)
+      : existing?.ownerEmail || req.authSession!.username;
+  const nextDisplay =
+    typeof body?.displayName === 'string' && body.displayName.trim()
+      ? body.displayName.trim().slice(0, 80)
+      : existing?.displayName || req.authSession!.displayName;
+  const now = new Date().toISOString();
+
+  await saveOwnerSecurity({
+    id: 'primary-owner',
+    ownerEmail: nextEmail,
+    displayName: nextDisplay,
+    passcodeHash: hashPasscode(newPasscode),
+    claimedAt: existing?.claimedAt ?? now,
+    updatedAt: now,
+  });
+
+  res.json({ok: true, ownerEmail: nextEmail, updatedAt: now});
 });
 
 authRouter.get('/check', (req: Request, res: Response) => {

@@ -138,7 +138,7 @@ export async function generateSpeechWav(params: {
 }): Promise<{audioBase64: string; mimeType: string; model: string}> {
   const apiKey = getActiveGeminiApiKey();
   if (!apiKey) {
-    throw new Error('No active GEMINI_API_KEY configured in Settings > Secrets.');
+    throw new Error('No active Gemini API key configured. Add a Gemini key in AI Key Vault.');
   }
   const ttsAi = getV1BetaGeminiClient(apiKey);
 
@@ -258,7 +258,7 @@ export async function transcribeAudioClip(params: {
 }): Promise<{transcript: string; model: string}> {
   const apiKey = getActiveGeminiApiKey();
   if (!apiKey) {
-    throw new Error('No active GEMINI_API_KEY configured in Settings > Secrets.');
+    throw new Error('No active Gemini API key configured. Add a Gemini key in AI Key Vault.');
   }
   const cleanMime = params.mimeType.trim().toLowerCase();
   if (!cleanMime.startsWith('audio/')) {

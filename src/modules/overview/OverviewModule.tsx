@@ -1,10 +1,14 @@
-import {useEffect, useState} from 'react';
-import {ArrowRight, Plus, Pin} from 'lucide-react';
+import {useEffect, useState, type ReactNode} from 'react';
+import {ArrowRight, Plus, Pin, KeyRound, MessageSquare, Sparkles, ShieldCheck} from 'lucide-react';
 import {ResilientImage} from '@/src/components/ui/ResilientImage';
 import type {AppModuleProps, ScratchpadNote} from '@/src/core/types';
 import {loadNotes, saveNotes} from '@/src/modules/scratchpad/notesStorage';
+import {useA2ui} from '@/src/core/a2uiContext';
+import {A2uiCustomPanels, A2uiOverviewWidgets} from '@/src/components/a2ui/A2uiRenderer';
+import {Layer2PinnedSection} from '@/src/components/evolve/Layer2PinnedSection';
 
 export function OverviewModule({onNavigate}: AppModuleProps) {
+  const {config} = useA2ui();
   const [now, setNow] = useState(() => new Date());
   const [notes, setNotes] = useState<ScratchpadNote[]>(() => loadNotes());
   const [quickTitle, setQuickTitle] = useState('');
@@ -53,10 +57,17 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
     second: '2-digit',
   });
 
-  return (
-    <div className="space-y-5 sm:space-y-8">
-      {/* Top Personal Command Banner */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs">
+  const heroTitle = config.appearance.customHeading.trim() || 'Private Command Workspace';
+  const heroSubtitle =
+    config.appearance.heroSubtitle.trim() ||
+    'Your personal modular application shell. Every feature you specify next plugs into the navigation as an isolated workspace module without altering existing tools.';
+
+  const sectionMap: Record<'hero' | 'custom-widgets' | 'capture-notes', ReactNode> = {
+    hero: (
+      <section
+        key="hero"
+        className="overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs"
+      >
         <div className="grid grid-cols-1 items-stretch lg:grid-cols-12">
           <div className="flex flex-col justify-between p-5 sm:p-6 md:p-8 lg:col-span-7">
             <div>
@@ -67,15 +78,49 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
                 className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#111318] dark:text-white sm:text-3xl md:text-4xl"
                 style={{textWrap: 'balance'}}
               >
-                Private Command Workspace
+                {heroTitle}
               </h1>
               <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#474D59] dark:text-[#B4BCC8]">
-                Your personal modular application shell. Every feature you specify next plugs into
-                the navigation as an isolated workspace module without altering existing tools.
+                {heroSubtitle}
               </p>
             </div>
 
-            <div className="mt-6 grid grid-cols-3 divide-x divide-[var(--k-border)] border-t border-[var(--k-border)] pt-4 sm:mt-8 sm:pt-5">
+            <div className="mt-5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('ai-vault')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--k-accent)] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--k-accent-hover)] whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>AI Key Vault</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('ai-studio')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+              >
+                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>AI Chat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('self-evolve')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Self-Evolve</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('security')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2 text-xs font-semibold text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Security</span>
+              </button>
+            </div>
+
+            <div className="mt-6 grid grid-cols-3 divide-x divide-[var(--k-border)] border-t border-[var(--k-border)] pt-4 sm:mt-7 sm:pt-5">
               <div className="pr-2 sm:pr-4">
                 <p className="font-mono text-sm font-semibold text-[#111318] dark:text-white tabular-nums whitespace-nowrap sm:text-xl">
                   {formattedTime}
@@ -97,11 +142,11 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
             </div>
           </div>
 
-          <div className="aspect-video w-full overflow-hidden border-t border-[#E4E7EC] bg-[#161920] dark:border-[#1E2330] lg:col-span-5 lg:aspect-auto lg:border-t-0 lg:border-l">
+          <div className="aspect-video w-full overflow-hidden border-t border-[var(--k-border)] bg-[#161920] lg:col-span-5 lg:aspect-auto lg:border-t-0 lg:border-l">
             <ResilientImage
               src="/src/assets/images/hero_studio_architecture_1796634853163.jpg"
               alt="Minimalist architectural desk and studio workspace"
-              fallbackTitle="Kestrel OS"
+              fallbackTitle={heroTitle}
               fallbackSubtitle="Private Modular Workspace"
               priority
               className="h-full w-full object-cover"
@@ -109,9 +154,22 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
           </div>
         </div>
       </section>
-
-      {/* Main Two-Column Workspace Grid */}
-      <div className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
+    ),
+    'custom-widgets': (
+      <div key="custom-widgets" className="space-y-5">
+        <A2uiOverviewWidgets
+          onNavigate={onNavigate}
+          onNotesSaved={() => setNotes(loadNotes())}
+        />
+        <A2uiCustomPanels placement="overview" onNavigate={onNavigate} />
+        <Layer2PinnedSection
+          placement="overview"
+          onOpenSecurity={() => onNavigate('security')}
+        />
+      </div>
+    ),
+    'capture-notes': (
+      <div key="capture-notes" className="grid grid-cols-1 gap-5 sm:gap-6 lg:grid-cols-12">
         {/* Quick Capture Note Form */}
         <section className="rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-5 shadow-xs sm:p-6 lg:col-span-5">
           <div className="flex items-center justify-between gap-4">
@@ -121,7 +179,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
             <button
               type="button"
               onClick={() => onNavigate('scratchpad')}
-              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[var(--k-accent)] hover:underline dark:text-[#60A5FA] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-semibold text-[var(--k-accent)] hover:underline whitespace-nowrap shrink-0"
             >
               <span>Open Scratchpad</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -185,7 +243,7 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
           </div>
 
           {recentNotes.length > 0 ? (
-            <ul className="divide-y divide-[#E4E7EC] dark:divide-[#1E2330]">
+            <ul className="divide-y divide-[var(--k-border)]">
               {recentNotes.map((note) => (
                 <li key={note.id} className="py-3.5">
                   <button
@@ -230,6 +288,30 @@ export function OverviewModule({onNavigate}: AppModuleProps) {
           )}
         </section>
       </div>
+    ),
+  };
+
+  const hasCustomWidgets =
+    config.slots.overviewWidgets.length > 0 ||
+    config.slots.customPanels.some((p) => p.placement === 'overview' || p.placement === 'both');
+
+  return (
+    <div className="space-y-5 sm:space-y-8">
+      {config.layout.overviewOrder.map((sec) => {
+        if (sec === 'custom-widgets') {
+          if (!hasCustomWidgets) {
+            return (
+              <Layer2PinnedSection
+                key="custom-widgets"
+                placement="overview"
+                onOpenSecurity={() => onNavigate('security')}
+              />
+            );
+          }
+          return sectionMap['custom-widgets'];
+        }
+        return sectionMap[sec];
+      })}
     </div>
   );
 }

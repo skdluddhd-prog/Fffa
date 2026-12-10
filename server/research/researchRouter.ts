@@ -65,7 +65,7 @@ researchRouter.post('/run', requireAuthIfEnrolled, async (req: Request, res: Res
     if (slots.length === 0) {
       sendEvent({
         type: 'error',
-        error: 'No active API keys configured in Settings > Secrets.',
+        error: 'No active API keys configured. Add one in AI Key Vault.',
       });
       res.end();
       return;
@@ -118,7 +118,7 @@ researchRouter.post('/verify-claim', requireAuthIfEnrolled, async (req: Request,
 
   const slots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
   if (slots.length === 0) {
-    res.status(400).json({error: 'No active API keys configured in Settings > Secrets.'});
+    res.status(400).json({error: 'No active API keys configured. Add one in AI Key Vault.'});
     return;
   }
 

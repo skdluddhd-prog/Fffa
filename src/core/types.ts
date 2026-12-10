@@ -21,7 +21,9 @@ export interface AppModuleDefinition {
     | 'brain'
     | 'radar'
     | 'workflow'
-    | 'mic';
+    | 'mic'
+    | 'sparkles'
+    | 'key';
   component: ComponentType<AppModuleProps>;
 }
 

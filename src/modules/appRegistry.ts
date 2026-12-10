@@ -9,6 +9,8 @@ import {SecondBrainModule} from '@/src/modules/second-brain/SecondBrainModule';
 import {ResearchWarRoomModule} from '@/src/modules/research-war-room/ResearchWarRoomModule';
 import {FlowsModule} from '@/src/modules/flows/FlowsModule';
 import {VoiceCopilotModule} from '@/src/modules/voice-copilot/VoiceCopilotModule';
+import {SelfEvolveModule} from '@/src/modules/self-evolve/SelfEvolveModule';
+import {AiVaultModule} from '@/src/modules/ai-vault/AiVaultModule';
 
 /**
  * Central App Module Registry.
@@ -25,6 +27,14 @@ export const APP_MODULES: AppModuleDefinition[] = [
     component: OverviewModule,
   },
   {
+    id: 'ai-vault',
+    label: 'AI Key Vault',
+    section: 'Core',
+    description: 'Unlimited API keys for Gemini, OpenAI, Claude, DeepSeek, Groq & any custom AI',
+    icon: 'key',
+    component: AiVaultModule,
+  },
+  {
     id: 'scratchpad',
     label: 'Scratchpad',
     section: 'Core',
@@ -39,6 +49,14 @@ export const APP_MODULES: AppModuleDefinition[] = [
     description: 'Multi-model AI chat workspace with verified server keys & streaming',
     icon: 'layers',
     component: AiStudioModule,
+  },
+  {
+    id: 'self-evolve',
+    label: 'Self-Evolve',
+    section: 'Features',
+    description: '3-Layer Self-Evolving control plane, Owner Lock & Unlimited AI Key Vault',
+    icon: 'sparkles',
+    component: SelfEvolveModule,
   },
   {
     id: 'web-forge',
@@ -84,7 +102,7 @@ export const APP_MODULES: AppModuleDefinition[] = [
     id: 'security',
     label: 'Passkey Security',
     section: 'Features',
-    description: 'Biometric WebAuthn passkeys and private workspace session lock',
+    description: 'Owner passcode lock, biometric WebAuthn passkeys & workspace session lock',
     icon: 'shield',
     component: SecurityModule,
   },

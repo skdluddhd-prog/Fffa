@@ -40,11 +40,20 @@ export interface FailoverEvent {
   reason: string;
 }
 
+export interface ExecutionMetrics {
+  ttftMs: number;
+  totalMs: number;
+  thinkingUsed: string;
+  modelUsed: string;
+}
+
 export interface ExecutionResult {
   text: string;
+  thinkingText?: string;
   sources: GroundingSource[];
   usedTarget: ModelTarget;
   failovers: FailoverEvent[];
+  metrics?: ExecutionMetrics;
 }
 
 export type DebateParticipationType = 'active' | 'targeted' | 'watchdog' | 'judge';
@@ -79,30 +88,103 @@ export interface DebateTurnOutput {
   ok: boolean;
 }
 
+function normalizeModelId(model: string): string {
+  const clean = model.trim();
+  if (clean === 'gemini-3.1-flash-lite') return 'gemini-3.5-flash-lite';
+  return clean;
+}
+
+function classifyPromptComplexity(
+  promptText: string,
+  historyLen: number,
+): 'simple' | 'moderate' | 'complex' {
+  const clean = promptText.trim();
+  if (!clean) return 'simple';
+  const words = clean.split(/\s+/).length;
+  const hasCodeOrStructure =
+    clean.includes('```') ||
+    /[{}();=>]{3,}/.test(clean) ||
+    clean.split('\n').length >= 4;
+  const complexKeywords =
+    /\b(architect|architecture|debug|refactor|optimize|security|vulnerability|audit|prove|theorem|compare|trade-?offs?|algorithm|database|schema|migration|concurrent|distributed|typescript|react|express|sql|bug|error|stacktrace|fix)\b|বিস্তারিত|বিশ্লেষণ|তুলনা|আর্কিটেকচার|ডাটাবেস|সিকিউরিটি|সমাধান|ডিজাইন/i;
+
+  if (hasCodeOrStructure || words >= 38 || complexKeywords.test(clean)) {
+    return 'complex';
+  }
+  if (words >= 15 || historyLen >= 6) {
+    return 'moderate';
+  }
+  return 'simple';
+}
+
+export function resolveEffectiveThinkingPreset(
+  requested: string | undefined,
+  model: string,
+  messages: IncomingMessage[],
+): 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH' | undefined {
+  if (!requested) return 'LOW';
+  const normalized = requested.toUpperCase();
+  if (normalized === 'AUTO') {
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    const complexity = classifyPromptComplexity(lastUser?.text ?? '', messages.length);
+    const hasImage = Boolean(lastUser?.attachment);
+    if (complexity === 'complex' || hasImage) {
+      return model === 'gemini-4-neon' ? 'XHIGH' : 'HIGH';
+    }
+    if (complexity === 'moderate') {
+      return 'MEDIUM';
+    }
+    return model === 'gemini-3.5-flash-lite' ? 'MINIMAL' : 'LOW';
+  }
+  if (
+    normalized === 'MINIMAL' ||
+    normalized === 'LOW' ||
+    normalized === 'MEDIUM' ||
+    normalized === 'HIGH' ||
+    normalized === 'XHIGH'
+  ) {
+    return normalized;
+  }
+  return 'MEDIUM';
+}
+
 function resolveThinkingLevel(
   model: string,
   requested?: string,
 ): ThinkingLevel | undefined {
   if (!requested) return undefined;
   if (model === 'gemini-4-hydrogen' || model === 'gemini-4-neon') {
-    if (requested === 'LOW') return ThinkingLevel.LOW;
+    if (requested === 'LOW' || requested === 'MINIMAL') return ThinkingLevel.LOW;
     if (requested === 'MEDIUM') return ThinkingLevel.MEDIUM;
     if (requested === 'HIGH') return ThinkingLevel.HIGH;
     if (requested === 'XHIGH') return ThinkingLevel.XHIGH;
     return ThinkingLevel.HIGH;
   }
   if (model === 'gemini-4-argon' || model === 'gemini-4-carbon') {
-    if (requested === 'LOW') return ThinkingLevel.LOW;
+    if (requested === 'LOW' || requested === 'MINIMAL') return ThinkingLevel.LOW;
     if (requested === 'MEDIUM') return ThinkingLevel.MEDIUM;
-    if (requested === 'HIGH') return ThinkingLevel.HIGH;
+    if (requested === 'HIGH' || requested === 'XHIGH') return ThinkingLevel.HIGH;
     return ThinkingLevel.MEDIUM;
   }
-  if (model === 'gemini-3.1-flash-lite') {
+  if (model === 'gemini-3.5-flash-lite' || model === 'gemini-3.1-flash-lite') {
     if (requested === 'MINIMAL') return ThinkingLevel.MINIMAL;
-    if (requested === 'LOW') return ThinkingLevel.LOW;
-    return ThinkingLevel.MINIMAL;
+    return ThinkingLevel.LOW;
   }
   return undefined;
+}
+
+function buildEffectiveSystemInstruction(
+  base?: string,
+  verifyAccuracy?: boolean,
+): string | undefined {
+  const parts: string[] = [];
+  if (base?.trim()) parts.push(base.trim());
+  if (verifyAccuracy) {
+    parts.push(
+      '[VERIFIED ACCURACY PROTOCOL]: Think rigorously step-by-step internally, double-check all logic, calculations, code syntax, and edge cases before replying, never fabricate citations/APIs/numbers, and present a clear, accurate, direct answer.',
+    );
+  }
+  return parts.length > 0 ? parts.join('\n\n') : undefined;
 }
 
 function findSlot(slotId: string): ProviderSlotInternal | undefined {
@@ -134,23 +216,50 @@ export async function runModelStream(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  verifyAccuracy?: boolean;
   abortSignal?: AbortSignal;
   onDelta: (chunk: string) => void;
-}): Promise<{text: string; sources: GroundingSource[]}> {
+  onThinkingDelta?: (chunk: string) => void;
+}): Promise<{
+  text: string;
+  thinkingText: string;
+  sources: GroundingSource[];
+  metrics: ExecutionMetrics;
+}> {
   if (params.abortSignal?.aborted) {
     throw new Error('Request aborted by client.');
   }
   const slot = findSlot(params.slotId);
   if (!slot) {
-    throw new Error(`Provider slot "${params.slotId}" is not configured in Settings > Secrets.`);
+    throw new Error(`Provider slot "${params.slotId}" is not configured. Add it in AI Key Vault.`);
   }
 
+  const startedAt = Date.now();
+  let firstTokenAt: number | null = null;
+  const markFirstToken = () => {
+    if (firstTokenAt === null) {
+      firstTokenAt = Date.now();
+    }
+  };
+
   let fullText = '';
+  let fullThinking = '';
   let sources: GroundingSource[] = [];
 
+  const rawModel = params.model || slot.defaultModels[0]?.id || 'gemini-4-hydrogen';
+  const resolvedModel = slot.provider === 'gemini' ? normalizeModelId(rawModel) : rawModel;
+  const effectivePreset = resolveEffectiveThinkingPreset(
+    params.thinkingLevel,
+    resolvedModel,
+    params.messages,
+  );
+  const systemInstruction = buildEffectiveSystemInstruction(
+    params.systemInstruction,
+    params.verifyAccuracy,
+  );
+
   if (slot.provider === 'gemini') {
-    const model = params.model || slot.defaultModels[0]?.id || 'gemini-4-hydrogen';
-    const ai = createGeminiClient(slot.apiKey);
+    const ai = createGeminiClient(slot.apiKey, slot.baseUrl);
 
     const contents = params.messages.map((msg) => {
       const parts: Array<{text: string} | {inlineData: {mimeType: string; data: string}}> = [];
@@ -169,18 +278,17 @@ export async function runModelStream(params: {
       };
     });
 
-    const thinkingLevel = resolveThinkingLevel(model, params.thinkingLevel);
+    const thinkingLevel = resolveThinkingLevel(resolvedModel, effectivePreset);
     const useSearch = Boolean(
-      params.enableSearch && (model.includes('gemini-3') || model.includes('gemini-4')),
+      params.enableSearch &&
+        (resolvedModel.includes('gemini-3') || resolvedModel.includes('gemini-4')),
     );
 
     const stream = await ai.models.generateContentStream({
-      model,
+      model: resolvedModel,
       contents,
       config: {
-        ...(params.systemInstruction?.trim()
-          ? {systemInstruction: params.systemInstruction.trim()}
-          : {}),
+        ...(systemInstruction ? {systemInstruction} : {}),
         ...(thinkingLevel ? {thinkingConfig: {thinkingLevel}} : {}),
         ...(useSearch ? {tools: [{googleSearch: {}}]} : {}),
       },
@@ -188,7 +296,26 @@ export async function runModelStream(params: {
 
     for await (const chunk of stream) {
       if (params.abortSignal?.aborted) break;
-      if (chunk.text) {
+      const parts = chunk.candidates?.[0]?.content?.parts;
+      let emittedFromParts = false;
+      if (Array.isArray(parts)) {
+        for (const part of parts) {
+          const p = part as {text?: string; thought?: boolean};
+          if (!p.text) continue;
+          if (p.thought) {
+            emittedFromParts = true;
+            fullThinking += p.text;
+            params.onThinkingDelta?.(p.text);
+          } else {
+            emittedFromParts = true;
+            markFirstToken();
+            fullText += p.text;
+            params.onDelta(p.text);
+          }
+        }
+      }
+      if (!emittedFromParts && chunk.text) {
+        markFirstToken();
         fullText += chunk.text;
         params.onDelta(chunk.text);
       }
@@ -201,12 +328,31 @@ export async function runModelStream(params: {
       }
     }
 
-    return {text: fullText, sources};
+    const totalMs = Math.max(1, Date.now() - startedAt);
+    return {
+      text: fullText,
+      thinkingText: fullThinking,
+      sources,
+      metrics: {
+        ttftMs: firstTokenAt ? Math.max(1, firstTokenAt - startedAt) : totalMs,
+        totalMs,
+        thinkingUsed: effectivePreset ?? 'DEFAULT',
+        modelUsed: resolvedModel,
+      },
+    };
   }
 
   if (slot.provider === 'anthropic') {
-    const model = params.model || 'claude-3-7-sonnet-latest';
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    const model = resolvedModel || 'claude-sonnet-4-20250514';
+    const anthropicBase = slot.baseUrl ?? 'https://api.anthropic.com/v1';
+    const supportsClaudeThinking =
+      model.includes('3-7') || model.includes('-4-') || model.includes('claude-4');
+    const enableClaudeThinking =
+      supportsClaudeThinking &&
+      (effectivePreset === 'HIGH' || effectivePreset === 'XHIGH');
+    const budgetTokens = effectivePreset === 'XHIGH' ? 8192 : 4096;
+
+    const resp = await fetch(`${anthropicBase}/messages`, {
       method: 'POST',
       signal: params.abortSignal,
       headers: {
@@ -216,11 +362,12 @@ export async function runModelStream(params: {
       },
       body: JSON.stringify({
         model,
-        max_tokens: 4096,
+        max_tokens: enableClaudeThinking ? Math.max(10240, budgetTokens + 4096) : 4096,
         stream: true,
-        ...(params.systemInstruction?.trim()
-          ? {system: params.systemInstruction.trim()}
+        ...(enableClaudeThinking
+          ? {thinking: {type: 'enabled', budget_tokens: budgetTokens}}
           : {}),
+        ...(systemInstruction ? {system: systemInstruction} : {}),
         messages: params.messages.map((m) => ({
           role: m.role,
           content: m.attachment
@@ -257,38 +404,53 @@ export async function runModelStream(params: {
         }
         const {done, value} = await reader.read();
         if (done) break;
-      buffer += decoder.decode(value, {stream: true});
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data: ')) continue;
-        try {
-          const parsed = JSON.parse(trimmed.slice(6));
-          if (parsed.type === 'content_block_delta' && parsed.delta?.text) {
-            fullText += parsed.delta.text;
-            params.onDelta(parsed.delta.text);
+        buffer += decoder.decode(value, {stream: true});
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data: ')) continue;
+          try {
+            const parsed = JSON.parse(trimmed.slice(6));
+            if (parsed.type === 'content_block_delta') {
+              if (parsed.delta?.type === 'thinking_delta' && parsed.delta?.thinking) {
+                fullThinking += parsed.delta.thinking;
+                params.onThinkingDelta?.(parsed.delta.thinking);
+              } else if (parsed.delta?.text) {
+                markFirstToken();
+                fullText += parsed.delta.text;
+                params.onDelta(parsed.delta.text);
+              }
+            }
+          } catch {
+            // Ignore malformed SSE line
           }
-        } catch {
-          // Ignore malformed SSE line
         }
-      }
       }
     } finally {
       reader.releaseLock();
     }
 
-    return {text: fullText, sources: []};
+    const totalMs = Math.max(1, Date.now() - startedAt);
+    return {
+      text: fullText,
+      thinkingText: fullThinking,
+      sources: [],
+      metrics: {
+        ttftMs: firstTokenAt ? Math.max(1, firstTokenAt - startedAt) : totalMs,
+        totalMs,
+        thinkingUsed: enableClaudeThinking ? effectivePreset ?? 'HIGH' : 'FAST',
+        modelUsed: model,
+      },
+    };
   }
 
   // OpenAI-compatible streaming (OpenAI, Groq, DeepSeek, OpenRouter, Mistral, xAI, Together, Perplexity, Custom)
   const baseUrl = slot.baseUrl ?? 'https://api.openai.com/v1';
-  const model = params.model || slot.defaultModels[0]?.id || 'gpt-4o-mini';
+  const model = resolvedModel || slot.defaultModels[0]?.id || 'gpt-4.1-mini';
 
   const openAiMessages = [
-    ...(params.systemInstruction?.trim()
-      ? [{role: 'system', content: params.systemInstruction.trim()}]
-      : []),
+    ...(systemInstruction ? [{role: 'system', content: systemInstruction}] : []),
     ...params.messages.map((m) => ({
       role: m.role,
       content: m.attachment
@@ -305,6 +467,14 @@ export async function runModelStream(params: {
     })),
   ];
 
+  const supportsReasoningEffort = /(?:^|\/|-)(?:o1|o3|o4|gpt-5)(?:-|$)|grok-3-mini/i.test(model);
+  const mappedReasoningEffort =
+    effectivePreset === 'XHIGH' || effectivePreset === 'HIGH'
+      ? 'high'
+      : effectivePreset === 'MEDIUM'
+        ? 'medium'
+        : 'low';
+
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
     signal: params.abortSignal,
@@ -316,6 +486,7 @@ export async function runModelStream(params: {
       model,
       messages: openAiMessages,
       stream: true,
+      ...(supportsReasoningEffort ? {reasoning_effort: mappedReasoningEffort} : {}),
     }),
   });
 
@@ -327,6 +498,68 @@ export async function runModelStream(params: {
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let insideThinkTag = false;
+  let tagCarry = '';
+
+  const emitCleanedContent = (chunkText: string) => {
+    let combined = tagCarry + chunkText;
+    tagCarry = '';
+
+    while (combined.length > 0) {
+      if (!insideThinkTag) {
+        const openIdx = combined.indexOf('<think>');
+        if (openIdx === -1) {
+          const partialMatch = combined.match(/<t(?:h(?:i(?:n(?:k)?)?)?)?$/);
+          if (partialMatch && partialMatch.index !== undefined) {
+            const safe = combined.slice(0, partialMatch.index);
+            if (safe) {
+              markFirstToken();
+              fullText += safe;
+              params.onDelta(safe);
+            }
+            tagCarry = combined.slice(partialMatch.index);
+          } else {
+            markFirstToken();
+            fullText += combined;
+            params.onDelta(combined);
+          }
+          break;
+        }
+        const before = combined.slice(0, openIdx);
+        if (before) {
+          markFirstToken();
+          fullText += before;
+          params.onDelta(before);
+        }
+        insideThinkTag = true;
+        combined = combined.slice(openIdx + 7);
+      } else {
+        const closeIdx = combined.indexOf('</think>');
+        if (closeIdx === -1) {
+          const partialMatch = combined.match(/<\/(?:t(?:h(?:i(?:n(?:k)?)?)?)?)?$/);
+          if (partialMatch && partialMatch.index !== undefined) {
+            const safeThink = combined.slice(0, partialMatch.index);
+            if (safeThink) {
+              fullThinking += safeThink;
+              params.onThinkingDelta?.(safeThink);
+            }
+            tagCarry = combined.slice(partialMatch.index);
+          } else {
+            fullThinking += combined;
+            params.onThinkingDelta?.(combined);
+          }
+          break;
+        }
+        const thoughtSlice = combined.slice(0, closeIdx);
+        if (thoughtSlice) {
+          fullThinking += thoughtSlice;
+          params.onThinkingDelta?.(thoughtSlice);
+        }
+        insideThinkTag = false;
+        combined = combined.slice(closeIdx + 8);
+      }
+    }
+  };
 
   try {
     while (true) {
@@ -346,21 +579,48 @@ export async function runModelStream(params: {
         if (payload === '[DONE]') continue;
         try {
           const parsed = JSON.parse(payload);
-          const delta = parsed.choices?.[0]?.delta?.content;
-          if (delta) {
-            fullText += delta;
-            params.onDelta(delta);
+          const choiceDelta = parsed.choices?.[0]?.delta as
+            | {content?: string; reasoning_content?: string; reasoning?: string}
+            | undefined;
+          const reasoningDelta = choiceDelta?.reasoning_content ?? choiceDelta?.reasoning;
+          if (reasoningDelta) {
+            fullThinking += reasoningDelta;
+            params.onThinkingDelta?.(reasoningDelta);
+          }
+          if (choiceDelta?.content) {
+            emitCleanedContent(choiceDelta.content);
           }
         } catch {
           // Ignore malformed SSE line
         }
       }
     }
+    if (tagCarry) {
+      if (insideThinkTag) {
+        fullThinking += tagCarry;
+        params.onThinkingDelta?.(tagCarry);
+      } else {
+        markFirstToken();
+        fullText += tagCarry;
+        params.onDelta(tagCarry);
+      }
+    }
   } finally {
     reader.releaseLock();
   }
 
-  return {text: fullText, sources: []};
+  const totalMs = Math.max(1, Date.now() - startedAt);
+  return {
+    text: fullText,
+    thinkingText: fullThinking,
+    sources: [],
+    metrics: {
+      ttftMs: firstTokenAt ? Math.max(1, firstTokenAt - startedAt) : totalMs,
+      totalMs,
+      thinkingUsed: effectivePreset ?? 'DEFAULT',
+      modelUsed: model,
+    },
+  };
 }
 
 export async function runModelOnce(params: {
@@ -370,8 +630,14 @@ export async function runModelOnce(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  verifyAccuracy?: boolean;
   abortSignal?: AbortSignal;
-}): Promise<{text: string; sources: GroundingSource[]}> {
+}): Promise<{
+  text: string;
+  thinkingText: string;
+  sources: GroundingSource[];
+  metrics: ExecutionMetrics;
+}> {
   return runModelStream({
     ...params,
     onDelta: () => {},
@@ -385,9 +651,11 @@ export async function executeWithFailover(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  verifyAccuracy?: boolean;
   stream?: boolean;
   abortSignal?: AbortSignal;
   onDelta?: (chunk: string) => void;
+  onThinkingDelta?: (chunk: string) => void;
   onFailover?: (event: FailoverEvent) => void;
 }): Promise<ExecutionResult> {
   const configuredSlots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
@@ -419,7 +687,7 @@ export async function executeWithFailover(params: {
   }
 
   if (candidates.length === 0) {
-    throw new Error('No active API keys are configured in Settings > Secrets.');
+    throw new Error('No active API keys are configured. Add a key in AI Key Vault.');
   }
 
   const failovers: FailoverEvent[] = [];
@@ -455,6 +723,7 @@ export async function executeWithFailover(params: {
         systemInstruction: params.systemInstruction,
         thinkingLevel: params.thinkingLevel,
         enableSearch: params.enableSearch,
+        verifyAccuracy: params.verifyAccuracy,
         abortSignal: params.abortSignal,
         onDelta: (chunk) => {
           buffered += chunk;
@@ -462,12 +731,19 @@ export async function executeWithFailover(params: {
             params.onDelta(chunk);
           }
         },
+        onThinkingDelta: (chunk) => {
+          if (params.stream && params.onThinkingDelta) {
+            params.onThinkingDelta(chunk);
+          }
+        },
       });
       return {
         text: result.text || buffered,
+        thinkingText: result.thinkingText,
         sources: result.sources,
         usedTarget: target,
         failovers,
+        metrics: result.metrics,
       };
     } catch (err) {
       lastError = err;
@@ -524,6 +800,21 @@ function safeParseKingPlan(raw: string): OrchestrationPlan | null {
   }
 }
 
+function shouldBypassPlannerForSpeed(
+  userGoal: string,
+  hasAttachment: boolean,
+): boolean {
+  if (hasAttachment) return false;
+  const clean = userGoal.trim();
+  const words = clean.split(/\s+/).length;
+  const multiStepSignals =
+    /\b(compare|architect|architecture|design|audit|review|security|debate|plan|strategy|build|refactor|benchmark|debug|analyze)\b|তুলনা|বিশ্লেষণ|আর্কিটেকচার|পরিকল্পনা/i;
+  if (words <= 14 && !multiStepSignals.test(clean)) {
+    return true;
+  }
+  return false;
+}
+
 export async function executeKingOrchestration(params: {
   kingTarget: ModelTarget;
   fallbackTargets: ModelTarget[];
@@ -532,21 +823,28 @@ export async function executeKingOrchestration(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  verifyAccuracy?: boolean;
   abortSignal?: AbortSignal;
   emit: (event: Record<string, unknown>) => void;
-}): Promise<void> {
+}): Promise<{finalText: string}> {
   const lastUserMessage = [...params.messages].reverse().find((m) => m.role === 'user');
   const userGoal = lastUserMessage?.text ?? '';
 
   const activeSpecialists = params.specialists.filter((s) => Boolean(findSlot(s.slotId)));
 
-  // If no specialists are assigned, King executes directly with full failover protection
-  if (activeSpecialists.length === 0) {
-    if (params.abortSignal?.aborted) return;
+  // Fast-path directly to streaming when no specialists OR short conversational turn (eliminates 2-4s planner RTT)
+  if (
+    activeSpecialists.length === 0 ||
+    shouldBypassPlannerForSpeed(userGoal, Boolean(lastUserMessage?.attachment))
+  ) {
+    if (params.abortSignal?.aborted) return {finalText: ''};
     params.emit({
       type: 'king_status',
       phase: 'direct',
-      message: 'King AI responding directly with automatic failover protection',
+      message:
+        activeSpecialists.length === 0
+          ? 'King AI streaming directly with automatic failover'
+          : 'Fast-path direct King response (sub-second start)',
     });
 
     const directResult = await executeWithFailover({
@@ -556,13 +854,15 @@ export async function executeKingOrchestration(params: {
       systemInstruction: params.systemInstruction,
       thinkingLevel: params.thinkingLevel,
       enableSearch: params.enableSearch,
+      verifyAccuracy: params.verifyAccuracy,
       stream: true,
       abortSignal: params.abortSignal,
       onDelta: (text) => params.emit({type: 'delta', text}),
+      onThinkingDelta: (text) => params.emit({type: 'thinking_delta', text}),
       onFailover: (ev) => params.emit({type: 'failover', ...ev}),
     });
 
-    if (params.abortSignal?.aborted) return;
+    if (params.abortSignal?.aborted) return {finalText: directResult.text};
     if (directResult.sources.length > 0) {
       params.emit({type: 'sources', sources: directResult.sources});
     }
@@ -570,11 +870,12 @@ export async function executeKingOrchestration(params: {
       type: 'king_complete',
       usedKing: directResult.usedTarget,
       failovers: directResult.failovers,
+      metrics: directResult.metrics,
     });
-    return;
+    return {finalText: directResult.text};
   }
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   // Step 1: King inspects prompt and specialist roster to decide delegation strategy
   params.emit({
@@ -620,7 +921,7 @@ Respond ONLY with valid JSON matching this exact structure:
     onFailover: (ev) => params.emit({type: 'failover', ...ev}),
   });
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   const parsedPlan = safeParseKingPlan(planResult.text);
   const validDelegations = (parsedPlan?.delegations ?? []).filter((d) =>
@@ -641,13 +942,15 @@ Respond ONLY with valid JSON matching this exact structure:
       systemInstruction: params.systemInstruction,
       thinkingLevel: params.thinkingLevel,
       enableSearch: params.enableSearch,
+      verifyAccuracy: params.verifyAccuracy,
       stream: true,
       abortSignal: params.abortSignal,
       onDelta: (text) => params.emit({type: 'delta', text}),
+      onThinkingDelta: (text) => params.emit({type: 'thinking_delta', text}),
       onFailover: (ev) => params.emit({type: 'failover', ...ev}),
     });
 
-    if (params.abortSignal?.aborted) return;
+    if (params.abortSignal?.aborted) return {finalText: directResult.text};
     if (directResult.sources.length > 0) {
       params.emit({type: 'sources', sources: directResult.sources});
     }
@@ -655,8 +958,9 @@ Respond ONLY with valid JSON matching this exact structure:
       type: 'king_complete',
       usedKing: directResult.usedTarget,
       failovers: [...planResult.failovers, ...directResult.failovers],
+      metrics: directResult.metrics,
     });
-    return;
+    return {finalText: directResult.text};
   }
 
   // Step 2: Dispatch delegated specialists in parallel
@@ -691,6 +995,7 @@ Respond ONLY with valid JSON matching this exact structure:
             },
           ],
           systemInstruction: `You are acting as the ${task.role} specialist inside a multi-AI ensemble. Deliver a thorough, precise response for your assigned sub-task.`,
+          verifyAccuracy: params.verifyAccuracy,
           abortSignal: params.abortSignal,
         });
         params.emit({
@@ -731,7 +1036,7 @@ Respond ONLY with valid JSON matching this exact structure:
     }),
   );
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   // Step 3: King reviews all specialist outputs and synthesizes final master response
   params.emit({
@@ -769,13 +1074,15 @@ As the Master King AI, synthesize the specialist outputs above, resolve any cont
     systemInstruction: params.systemInstruction,
     thinkingLevel: params.thinkingLevel,
     enableSearch: params.enableSearch,
+    verifyAccuracy: params.verifyAccuracy,
     stream: true,
     abortSignal: params.abortSignal,
     onDelta: (text) => params.emit({type: 'delta', text}),
+    onThinkingDelta: (text) => params.emit({type: 'thinking_delta', text}),
     onFailover: (ev) => params.emit({type: 'failover', ...ev}),
   });
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: finalResult.text};
   if (finalResult.sources.length > 0) {
     params.emit({type: 'sources', sources: finalResult.sources});
   }
@@ -783,7 +1090,9 @@ As the Master King AI, synthesize the specialist outputs above, resolve any cont
     type: 'king_complete',
     usedKing: finalResult.usedTarget,
     failovers: [...planResult.failovers, ...finalResult.failovers],
+    metrics: finalResult.metrics,
   });
+  return {finalText: finalResult.text};
 }
 
 function mergeSources(groups: GroundingSource[][]): GroundingSource[] {
@@ -826,12 +1135,13 @@ export async function executeDebateOrchestration(params: {
   systemInstruction?: string;
   thinkingLevel?: string;
   enableSearch?: boolean;
+  verifyAccuracy?: boolean;
   abortSignal?: AbortSignal;
   emit: (event: Record<string, unknown>) => void;
-}): Promise<void> {
+}): Promise<{finalText: string}> {
   const configuredSlots = collectConfiguredSlots().filter((s) => s.apiKey.length > 0);
   if (configuredSlots.length === 0) {
-    throw new Error('No active API keys configured in Settings > Secrets.');
+    throw new Error('No active API keys configured. Add a key in AI Key Vault.');
   }
 
   const lastUserMessage = [...params.messages].reverse().find((m) => m.role === 'user');
@@ -913,6 +1223,7 @@ export async function executeDebateOrchestration(params: {
         systemInstruction: buildSeatSystemPrompt(seat, hardRules, params.systemInstruction),
         thinkingLevel: params.thinkingLevel,
         enableSearch: params.enableSearch,
+        verifyAccuracy: params.verifyAccuracy,
         abortSignal: params.abortSignal,
       });
 
@@ -952,7 +1263,7 @@ export async function executeDebateOrchestration(params: {
     }
   };
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   // Phase 1: Opening Proposals
   params.emit({
@@ -973,7 +1284,7 @@ export async function executeDebateOrchestration(params: {
     ),
   );
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   const openingSummary = openingTurns
     .map((t) => `### [${t.roleName}] (${t.model})\n${t.output}`)
@@ -1018,7 +1329,7 @@ export async function executeDebateOrchestration(params: {
     watchdogTurns = audits;
   }
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   const critiqueContext = [...critiqueTurns, ...watchdogTurns]
     .map((t) => `### [${t.roleName} · ${t.phase.toUpperCase()}] (${t.model})\n${t.output}`)
@@ -1049,7 +1360,7 @@ export async function executeDebateOrchestration(params: {
     );
   }
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: ''};
 
   // Phase 4: Consensus Judge Final Verdict (streaming with failover protection)
   params.emit({
@@ -1096,13 +1407,15 @@ export async function executeDebateOrchestration(params: {
       : params.systemInstruction,
     thinkingLevel: params.thinkingLevel,
     enableSearch: params.enableSearch,
+    verifyAccuracy: params.verifyAccuracy,
     stream: true,
     abortSignal: params.abortSignal,
     onDelta: (text) => params.emit({type: 'delta', text}),
+    onThinkingDelta: (text) => params.emit({type: 'thinking_delta', text}),
     onFailover: (ev) => params.emit({type: 'failover', ...ev}),
   });
 
-  if (params.abortSignal?.aborted) return;
+  if (params.abortSignal?.aborted) return {finalText: judgeResult.text};
 
   const combinedSources = mergeSources([
     judgeResult.sources,
@@ -1118,5 +1431,7 @@ export async function executeDebateOrchestration(params: {
     totalTurns: allTurns.length,
     usedJudge: judgeResult.usedTarget,
     failovers: judgeResult.failovers,
+    metrics: judgeResult.metrics,
   });
+  return {finalText: judgeResult.text};
 }

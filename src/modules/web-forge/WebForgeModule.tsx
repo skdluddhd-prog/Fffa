@@ -973,7 +973,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
 
         {/* Cloud Snapshots Drawer */}
         {snapshotsOpen && (
-          <div className="mt-4 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="mt-4 border-t border-[var(--k-border)] pt-4 ">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
@@ -987,7 +987,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 <button
                   type="button"
                   onClick={() => void fetchCloudSnapshots()}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${snapshotsLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
@@ -1004,7 +1004,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
             </div>
 
             {cloudSnapshots.length > 0 ? (
-              <ul className="mt-3 divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+              <ul className="mt-3 divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                 {cloudSnapshots.map((snap) => (
                   <li
                     key={snap.key}
@@ -1030,7 +1030,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                         type="button"
                         onClick={() => void handleDeleteCloudSnapshot(snap.key)}
                         aria-label={`Delete ${snap.key}`}
-                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[#E4E7EC] text-[#525866] hover:text-[#B91C1C] dark:border-[#232938] dark:text-[#9CA3AF]"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--k-border)] text-[#525866] hover:text-[#B91C1C] dark:text-[#9CA3AF]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1165,7 +1165,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               value={activeProject.prompt}
               onChange={(e) => updateActiveProject({prompt: e.target.value})}
               placeholder="Describe the website, sections, interactive tools, brand tone, and language (English or Bengali)..."
-              className="mt-2 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8A94A6] focus-visible:outline-2 focus-visible:outline-[#1E40AF] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+              className="mt-2 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8A94A6] focus-visible:outline-2 focus-visible:outline-[#1E40AF] dark:bg-[#0B0D11] dark:text-white"
             />
 
             <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1179,7 +1179,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                       palettePreference: preset.palette,
                     })
                   }
-                  className="min-h-[32px] rounded-md border border-[#E4E7EC] bg-[#F6F7F9] px-2.5 py-1 text-xs font-medium text-[#474D59] transition-colors hover:border-[#1E40AF] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                  className="min-h-[32px] rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-xs font-medium text-[#474D59] transition-colors hover:border-[#1E40AF] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
                 >
                   {preset.label}
                 </button>
@@ -1198,7 +1198,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
             className={`rounded-lg border border-dashed p-3.5 transition-colors ${
               isDraggingImage
                 ? 'border-[#1E40AF] bg-[#EFF6FF] dark:bg-[#172554]/30'
-                : 'border-[#D5DBE5] bg-[#F6F7F9] dark:border-[#232938] dark:bg-[#0B0D11]'
+                : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] dark:bg-[#0B0D11]'
             }`}
           >
             <input
@@ -1213,7 +1213,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 <img
                   src={visionImage.previewUrl}
                   alt="Attached UI reference screenshot"
-                  className="h-14 w-20 rounded-md border border-[#E4E7EC] object-cover dark:border-[#232938]"
+                  className="h-14 w-20 rounded-md border border-[var(--k-border)] object-cover "
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[#111318] dark:text-white">
@@ -1260,7 +1260,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
           </div>
 
           {/* Model, Language & Visual Direction */}
-          <div className="space-y-3 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="space-y-3 border-t border-[var(--k-border)] pt-4 ">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-1">
               <div>
                 <div className="flex items-center justify-between">
@@ -1289,7 +1289,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                     }
                   }}
                   disabled={providersLoading || providers.length === 0}
-                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 >
                   {providers.map((slot) =>
                     slot.models.map((m) => (
@@ -1313,7 +1313,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   id="forge-language-select"
                   value={activeProject.language}
                   onChange={(e) => updateActiveProject({language: e.target.value})}
-                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 >
                   <option value="English">English</option>
                   <option value="Bengali (বাংলা)">Bengali (বাংলা)</option>
@@ -1334,7 +1334,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 type="text"
                 value={activeProject.palettePreference}
                 onChange={(e) => updateActiveProject({palettePreference: e.target.value})}
-                className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
               />
             </div>
 
@@ -1406,7 +1406,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
 
           {/* Surgical Refinement & Instant Accent Tuning */}
           {activeProject.html.trim() && (
-            <div className="space-y-3 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+            <div className="space-y-3 border-t border-[var(--k-border)] pt-4 ">
               <div>
                 <label
                   htmlFor="forge-refine-input"
@@ -1427,7 +1427,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                       }
                     }}
                     placeholder="e.g. Add a dark footer and FAQ accordion..."
-                    className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                    className="min-h-[40px] min-w-0 flex-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
                   />
                   <button
                     type="button"
@@ -1508,7 +1508,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 <div
                   role="group"
                   aria-label="Preview viewport size"
-                  className="flex items-center gap-1 rounded-lg border border-[#E4E7EC] p-0.5 dark:border-[#232938]"
+                  className="flex items-center gap-1 rounded-lg border border-[var(--k-border)] p-0.5 "
                 >
                   <button
                     type="button"
@@ -1552,7 +1552,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   type="button"
                   onClick={() => setPreviewKey((k) => k + 1)}
                   aria-label="Reload preview frame"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] dark:border-[#232938] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                 </button>
@@ -1562,7 +1562,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   onClick={() => setFullscreenOpen(true)}
                   disabled={!activeProject.html.trim()}
                   aria-label="Open fullscreen preview"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#E4E7EC] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] disabled:opacity-40 dark:border-[#232938] dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#525866] hover:bg-[#F3F4F6] hover:text-[#111318] disabled:opacity-40 dark:text-[#9CA3AF] dark:hover:bg-[#1A1F2B]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                 </button>
@@ -1620,7 +1620,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   />
                 </div>
               ) : (
-                <div className="flex min-h-[540px] w-full flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD2DF] bg-white p-8 text-center dark:border-[#232938] dark:bg-[#11141B]">
+                <div className="flex min-h-[540px] w-full flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD2DF] bg-white p-8 text-center dark:border-[var(--k-border)] dark:bg-[var(--k-surface-muted)]">
                   <Globe className="h-8 w-8 text-[#6B7280]" aria-hidden="true" />
                   <h3 className="mt-3 font-display text-lg font-semibold text-[#111318] dark:text-white">
                     Ready to Forge Your Website
@@ -1666,7 +1666,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   <button
                     type="button"
                     onClick={() => void handleCopyCode()}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
                   >
                     {copiedCode ? (
                       <Check className="h-3.5 w-3.5 text-[#15803D]" />
@@ -1698,7 +1698,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   if (codeFileTab === 'unified') setCodeDraft(e.target.value);
                 }}
                 spellCheck={false}
-                className="min-h-[560px] w-full flex-1 rounded-lg border border-[#D5DBE5] bg-[#0B0D11] p-4 font-mono text-xs leading-relaxed text-[#E5E7EB] focus-visible:outline-2 focus-visible:outline-[#1E40AF] dark:border-[#232938]"
+                className="min-h-[560px] w-full flex-1 rounded-lg border border-[var(--k-border)] bg-[#0B0D11] p-4 font-mono text-xs leading-relaxed text-[#E5E7EB] focus-visible:outline-2 focus-visible:outline-[#1E40AF] "
               />
             </div>
           )}
@@ -1719,7 +1719,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   type="button"
                   onClick={() => void runServerAudit(activeProject.html, activeProject.title)}
                   disabled={!activeProject.html.trim() || isAuditing}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3.5 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3.5 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${isAuditing ? 'animate-spin' : ''}`} />
                   <span>{isAuditing ? 'Auditing...' : 'Run Audit'}</span>
@@ -1728,7 +1728,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
 
               {activeProject.audit ? (
                 <>
-                  <div className="grid grid-cols-2 gap-4 border-y border-[#E4E7EC] py-4 sm:grid-cols-4 dark:border-[#1E2330]">
+                  <div className="grid grid-cols-2 gap-4 border-y border-[var(--k-border)] py-4 sm:grid-cols-4 ">
                     <div>
                       <p className="font-mono text-xl font-bold text-[#15803D] dark:text-[#4ADE80] tabular-nums">
                         {activeProject.audit.summary.passed}/{activeProject.audit.summary.totalChecks}
@@ -1756,13 +1756,13 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                   </div>
 
                   {activeProject.audit.watchdogNotes && (
-                    <div className="rounded-lg border border-[#E4E7EC] bg-[#F6F7F9] p-3.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-[#E5E7EB]">
+                    <div className="rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-3.5 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-[#E5E7EB]">
                       <span className="font-semibold">Watchdog Review:</span>{' '}
                       {activeProject.audit.watchdogNotes}
                     </div>
                   )}
 
-                  <ul className="divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                  <ul className="divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                     {activeProject.audit.checks.map((chk) => (
                       <li key={chk.id} className="flex items-start justify-between gap-4 px-4 py-3">
                         <div className="min-w-0">
@@ -1796,7 +1796,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               )}
 
               {sources.length > 0 && (
-                <div className="border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+                <div className="border-t border-[var(--k-border)] pt-4 ">
                   <h4 className="text-xs font-semibold text-[#111318] dark:text-white">
                     Search Grounding Sources
                   </h4>
@@ -1818,7 +1818,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               )}
 
               {/* BrowserPod / Sandbox Execution Check */}
-              <div className="border-t border-[#E4E7EC] pt-5 dark:border-[#1E2330]">
+              <div className="border-t border-[var(--k-border)] pt-5 ">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h4 className="flex items-center gap-2 font-display text-sm font-semibold text-[#111318] dark:text-white">
@@ -1841,7 +1841,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                 </div>
 
                 {(sandboxLogs.length > 0 || sandboxResult) && (
-                  <div className="mt-3 rounded-lg border border-[#E4E7EC] bg-[#0B0D11] p-3.5 font-mono text-xs text-[#D1D5DB] dark:border-[#232938]">
+                  <div className="mt-3 rounded-lg border border-[var(--k-border)] bg-[#0B0D11] p-3.5 font-mono text-xs text-[#D1D5DB] ">
                     {sandboxLogs.map((line, i) => (
                       <p key={i} className="leading-relaxed">
                         {line}
@@ -1869,7 +1869,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
               </p>
 
               {activeProject.versions.length > 0 ? (
-                <ul className="mt-4 divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <ul className="mt-4 divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                   {activeProject.versions.map((ver) => (
                     <li
                       key={ver.id}
@@ -1890,7 +1890,7 @@ export function WebForgeModule({onNavigate}: AppModuleProps) {
                       <button
                         type="button"
                         onClick={() => void handleRestoreVersion(ver)}
-                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:text-white dark:hover:bg-[#1A1F2B] whitespace-nowrap shrink-0"
                       >
                         <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Restore</span>

@@ -647,7 +647,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 border-t border-[#E4E7EC] pt-3.5 dark:border-[#1E2330]">
+        <div className="flex flex-wrap items-center gap-2.5 border-t border-[var(--k-border)] pt-3.5 ">
           <select
             aria-label="Select research mission"
             value={activeMission.id}
@@ -655,7 +655,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               setActiveMissionId(e.target.value);
               setRunError(null);
             }}
-            className="min-h-[40px] max-w-[260px] rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-sm font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+            className="min-h-[40px] max-w-[260px] rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-sm font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
           >
             {missions.map((m) => (
               <option key={m.id} value={m.id}>
@@ -669,13 +669,13 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
             aria-label="Mission title"
             value={activeMission.title}
             onChange={(e) => updateActiveMission({title: e.target.value})}
-            className="min-h-[40px] min-w-[200px] flex-1 rounded-lg border border-[#D5DBE5] bg-white px-3 py-2 text-sm font-semibold text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+            className="min-h-[40px] min-w-[200px] flex-1 rounded-lg border border-[var(--k-border)] bg-white px-3 py-2 text-sm font-semibold text-[#111318] dark:bg-[#0B0D11] dark:text-white"
           />
 
           <button
             type="button"
             onClick={handleNewMission}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:border-[#232938] dark:bg-[#161A23] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-white px-3.5 py-2 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] dark:bg-[var(--k-surface-muted)] dark:text-white dark:hover:bg-[#1E2432] whitespace-nowrap shrink-0"
           >
             <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New Mission</span>
@@ -685,7 +685,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
             type="button"
             onClick={handleDeleteMission}
             aria-label="Delete research mission"
-            className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-[#E4E7EC] text-[#525866] hover:border-[#FCA5A5] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:border-[#232938] dark:text-[#9CA3AF] shrink-0"
+            className="inline-flex h-[40px] w-[40px] items-center justify-center rounded-lg border border-[var(--k-border)] text-[#525866] hover:border-[#FCA5A5] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:text-[#9CA3AF] shrink-0"
           >
             <Trash2 className="h-4 w-4" />
           </button>
@@ -693,7 +693,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
 
         {/* Cloud Dossiers Drawer */}
         {snapshotsOpen && (
-          <div className="mt-4 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="mt-4 border-t border-[var(--k-border)] pt-4 ">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
@@ -704,7 +704,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                 <button
                   type="button"
                   onClick={() => void fetchSnapshots()}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1 text-xs font-medium text-[#111318] dark:border-[#232938] dark:text-white"
+                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1 text-xs font-medium text-[#111318] dark:text-white"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${snapshotsLoading ? 'animate-spin' : ''}`} />
                   <span>Refresh</span>
@@ -721,7 +721,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
             </div>
 
             {snapshots.length > 0 ? (
-              <ul className="mt-3 divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+              <ul className="mt-3 divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                 {snapshots.map((snap) => (
                   <li
                     key={snap.key}
@@ -748,7 +748,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                         type="button"
                         onClick={() => void handleDeleteSnapshot(snap.key)}
                         aria-label={`Delete ${snap.key}`}
-                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[#E4E7EC] text-[#525866] hover:text-[#B91C1C] dark:border-[#232938] dark:text-[#9CA3AF]"
+                        className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-md border border-[var(--k-border)] text-[#525866] hover:text-[#B91C1C] dark:text-[#9CA3AF]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -866,7 +866,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               value={activeMission.topic}
               onChange={(e) => updateActiveMission({topic: e.target.value})}
               placeholder="What do you want the multi-agent research team to investigate, compare, and stress-test?"
-              className="mt-2 w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8A94A6] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+              className="mt-2 w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#8A94A6] dark:bg-[#0B0D11] dark:text-white"
             />
 
             <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -880,7 +880,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                       depth: preset.depth,
                     })
                   }
-                  className="min-h-[32px] rounded-md border border-[#E4E7EC] bg-[#F6F7F9] px-2.5 py-1 text-xs font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#111318] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
+                  className="min-h-[32px] rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1 text-xs font-medium text-[#474D59] hover:border-[#1E40AF] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white whitespace-nowrap shrink-0"
                 >
                   {preset.label}
                 </button>
@@ -888,7 +888,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
             </div>
           </div>
 
-          <div className="space-y-3 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="space-y-3 border-t border-[var(--k-border)] pt-4 ">
             {providers.length > 0 && (
               <div>
                 <label
@@ -907,7 +907,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                       setSelectedModel(model);
                     }
                   }}
-                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                  className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
                 >
                   {providers.map((slot) =>
                     slot.models.map((m) => (
@@ -932,7 +932,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                 id="research-language-select"
                 value={activeMission.language}
                 onChange={(e) => updateActiveMission({language: e.target.value})}
-                className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-2 text-xs font-medium text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="mt-1.5 min-h-[40px] w-full rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-2 text-xs font-medium text-[#111318] dark:bg-[#0B0D11] dark:text-white"
               >
                 <option value="English">English</option>
                 <option value="Bengali (বাংলা)">Bengali (বাংলা)</option>
@@ -992,7 +992,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
           )}
 
           {/* Quick Single-Claim Live Fact-Checker */}
-          <div className="space-y-2.5 border-t border-[#E4E7EC] pt-4 dark:border-[#1E2330]">
+          <div className="space-y-2.5 border-t border-[var(--k-border)] pt-4 ">
             <label
               htmlFor="single-claim-input"
               className="block text-xs font-semibold text-[#111318] dark:text-white"
@@ -1009,13 +1009,13 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                   if (e.key === 'Enter') void handleVerifyClaim();
                 }}
                 placeholder="Statement or stat to fact-check..."
-                className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-[#D5DBE5] bg-[#F6F7F9] px-3 py-1.5 text-xs text-[#111318] dark:border-[#232938] dark:bg-[#0B0D11] dark:text-white"
+                className="min-h-[38px] min-w-0 flex-1 rounded-lg border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-3 py-1.5 text-xs text-[#111318] dark:bg-[#0B0D11] dark:text-white"
               />
               <button
                 type="button"
                 disabled={!claimCheckInput.trim() || verifyingClaim}
                 onClick={() => void handleVerifyClaim()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:border-[#232938] dark:bg-[#161A23] dark:text-white whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-medium text-[#111318] hover:bg-[#F3F4F6] disabled:opacity-40 dark:bg-[var(--k-surface-muted)] dark:text-white whitespace-nowrap shrink-0"
               >
                 <SearchCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{verifyingClaim ? 'Checking...' : 'Verify'}</span>
@@ -1025,7 +1025,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               <p className="text-xs text-[#B91C1C] dark:text-[#F87171]">{claimCheckError}</p>
             )}
             {claimCheckResult && (
-              <div className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 text-xs dark:border-[#232938] dark:bg-[#0B0D11]">
+              <div className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 text-xs dark:bg-[#0B0D11]">
                 <p className="font-semibold uppercase text-[#1E40AF] dark:text-[#60A5FA]">
                   Verdict: {claimCheckResult.verdict}
                 </p>
@@ -1084,7 +1084,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
           {workspaceTab === 'dossier' && (
             <div className="space-y-5 p-6">
               {activeMission.plan && (
-                <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] p-4 dark:border-[#232938] dark:bg-[#0B0D11]">
+                <div className="rounded-lg border border-[var(--k-border)] bg-[#F8F9FB] p-4 dark:bg-[#0B0D11]">
                   <p className="text-xs font-semibold text-[#1E40AF] dark:text-[#60A5FA]">
                     Core Investigation Thesis
                   </p>
@@ -1095,7 +1095,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               )}
 
               {claimCounts.total > 0 && (
-                <div className="grid grid-cols-2 gap-4 border-y border-[#E4E7EC] py-3.5 sm:grid-cols-4 dark:border-[#1E2330]">
+                <div className="grid grid-cols-2 gap-4 border-y border-[var(--k-border)] py-3.5 sm:grid-cols-4 ">
                   <div>
                     <p className="font-mono text-xl font-bold text-[#15803D] dark:text-[#4ADE80] tabular-nums">
                       {claimCounts.verified}
@@ -1128,7 +1128,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                   <MessageRenderer content={activeMission.dossierMarkdown} />
                 </div>
               ) : (
-                <div className="flex min-h-[420px] flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD2DF] p-8 text-center dark:border-[#232938]">
+                <div className="flex min-h-[420px] flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD2DF] p-8 text-center dark:border-[var(--k-border)]">
                   <Radar className="h-8 w-8 text-[#6B7280]" aria-hidden="true" />
                   <h3 className="mt-3 font-display text-lg font-semibold text-[#111318] dark:text-white">
                     Autonomous Multi-Agent Research Lab
@@ -1180,7 +1180,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               </div>
 
               {filteredClaims.length > 0 ? (
-                <ul className="divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                   {filteredClaims.map((chk) => (
                     <li key={chk.id} className="space-y-1.5 px-4 py-3.5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1215,8 +1215,8 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               {activeMission.factCheck &&
                 (activeMission.factCheck.contradictions.length > 0 ||
                   activeMission.factCheck.blindSpots.length > 0) && (
-                  <div className="grid grid-cols-1 gap-4 border-t border-[#E4E7EC] pt-4 md:grid-cols-2 dark:border-[#1E2330]">
-                    <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] p-4 dark:border-[#232938] dark:bg-[#0B0D11]">
+                  <div className="grid grid-cols-1 gap-4 border-t border-[var(--k-border)] pt-4 md:grid-cols-2 ">
+                    <div className="rounded-lg border border-[var(--k-border)] bg-[#F8F9FB] p-4 dark:bg-[#0B0D11]">
                       <h4 className="text-xs font-semibold text-[#111318] dark:text-white">
                         Flagged Contradictions
                       </h4>
@@ -1226,7 +1226,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                         ))}
                       </ul>
                     </div>
-                    <div className="rounded-lg border border-[#E4E7EC] bg-[#F8F9FB] p-4 dark:border-[#232938] dark:bg-[#0B0D11]">
+                    <div className="rounded-lg border border-[var(--k-border)] bg-[#F8F9FB] p-4 dark:bg-[#0B0D11]">
                       <h4 className="text-xs font-semibold text-[#111318] dark:text-white">
                         Evidence Blind Spots
                       </h4>
@@ -1258,9 +1258,9 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                   {activeMission.agentFindings.map((track) => (
                     <article
                       key={track.angleId}
-                      className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-4 dark:border-[#232938] dark:bg-[#0B0D11]"
+                      className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-4 dark:bg-[#0B0D11]"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E7EC] pb-2.5 dark:border-[#1E2330]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--k-border)] pb-2.5 ">
                         <div>
                           <h4 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
                             {track.focusTitle}
@@ -1300,7 +1300,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
               </div>
 
               {activeMission.sources.length > 0 ? (
-                <ul className="divide-y divide-[#E4E7EC] rounded-lg border border-[#E4E7EC] dark:divide-[#1E2330] dark:border-[#1E2330]">
+                <ul className="divide-y divide-[var(--k-border)] rounded-lg border border-[var(--k-border)] ">
                   {activeMission.sources.map((src, idx) => (
                     <li key={src.uri} className="flex items-center justify-between gap-4 px-4 py-3">
                       <div className="min-w-0">
@@ -1315,7 +1315,7 @@ export function ResearchWarRoomModule({onNavigate}: AppModuleProps) {
                         href={safeExternalUrl(src.uri)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[#D5DBE5] px-3 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#F3F4F6] dark:border-[#232938] dark:text-[#60A5FA] whitespace-nowrap shrink-0"
+                        className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-[var(--k-border)] px-3 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#F3F4F6] dark:text-[#60A5FA] whitespace-nowrap shrink-0"
                       >
                         <span>Open</span>
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />

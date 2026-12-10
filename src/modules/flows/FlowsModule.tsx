@@ -866,7 +866,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
 
       {/* Cloud Snapshots Drawer */}
       {cloudDrawerOpen && (
-        <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+        <div className="rounded-xl border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface-muted)]">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-[#111318] dark:text-white">
               Cloud Workflow Snapshots
@@ -875,7 +875,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
               <button
                 type="button"
                 onClick={() => void refreshCloudSnapshots()}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E4E7EC] px-2.5 py-1 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-[#CBD2DF]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--k-border)] px-2.5 py-1 text-xs font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-[#CBD2DF]"
               >
                 <RefreshCw className={`h-3 w-3 ${cloudLoading ? 'animate-spin' : ''}`} />
                 Refresh
@@ -899,7 +899,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
               {cloudSnapshots.map((snap) => (
                 <div
                   key={snap.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 text-xs dark:border-[#232938] dark:bg-[#161A23]"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 text-xs dark:bg-[var(--k-surface-muted)]"
                 >
                   <div className="min-w-0">
                     <p className="truncate font-mono font-medium text-[#111318] dark:text-white">
@@ -923,7 +923,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                       disabled={cloudBusy}
                       onClick={() => void handleDeleteCloudSnapshot(snap.key)}
                       aria-label={`Delete ${snap.key}`}
-                      className="rounded-md border border-[#E4E7EC] p-1 text-[#6B7280] hover:text-[#B91C1C] dark:border-[#2A3142]"
+                      className="rounded-md border border-[var(--k-border)] p-1 text-[#6B7280] hover:text-[#B91C1C] dark:border-[#2A3142]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -989,7 +989,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                     onChange={(e) =>
                       updateActiveFlow((prev) => ({...prev, name: e.target.value}))
                     }
-                    className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-3 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                    className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-3 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                   />
                 </label>
 
@@ -1002,7 +1002,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                       updateActiveFlow((prev) => ({...prev, triggerInput: e.target.value}))
                     }
                     placeholder="Topic, prompt, JSON payload, or research claim..."
-                    className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-3 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                    className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-3 py-2 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                   />
                 </label>
 
@@ -1017,7 +1017,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                           scheduleMinutes: Number(e.target.value) || 0,
                         }))
                       }
-                      className="min-h-[38px] rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="min-h-[38px] rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     >
                       <option value={0}>Manual</option>
                       <option value={1}>Every 1m</option>
@@ -1032,7 +1032,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                       className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition ${
                         scheduleEnabled && activeFlow.scheduleMinutes > 0
                           ? 'bg-[#047857] text-white'
-                          : 'border border-[#D5DBE5] bg-white text-[#474D59] disabled:opacity-40 dark:border-[#2A3142] dark:bg-[#161A23] dark:text-[#CBD2DF]'
+                          : 'border border-[var(--k-border)] bg-white text-[#474D59] disabled:opacity-40 dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-[#CBD2DF]'
                       }`}
                     >
                       <Clock className="h-3.5 w-3.5" />
@@ -1063,7 +1063,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
               </div>
 
               {/* Compact Add Node Toolbar */}
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#E4E7EC] pt-3 dark:border-[#1E2330]">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--k-border)] pt-3 ">
                 <span className="mr-1 text-xs font-semibold text-[#525866] dark:text-[#9CA3AF]">
                   Add Node:
                 </span>
@@ -1073,7 +1073,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                     type="button"
                     onClick={() => handleAddNode(item.type)}
                     title={item.hint}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition hover:border-[#1E40AF] hover:bg-[#EFF6FF] dark:border-[#232938] dark:bg-[#161A23] dark:text-[#E5E7EB] dark:hover:border-[#60A5FA] dark:hover:bg-[#1E3A8A]/30"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition hover:border-[#1E40AF] hover:bg-[#EFF6FF] dark:bg-[var(--k-surface-muted)] dark:text-[#E5E7EB] dark:hover:border-[#60A5FA] dark:hover:bg-[#1E3A8A]/30"
                   >
                     <span className="text-[#1E40AF] dark:text-[#60A5FA]">
                       {paletteIcon(item.type)}
@@ -1085,7 +1085,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
             </div>
 
             {/* Interactive Visual DAG Canvas */}
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+            <div className="rounded-xl border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface-muted)]">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#525866] dark:text-[#9CA3AF]">
                 <span>
                   {connectSourceId ? (
@@ -1101,7 +1101,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                     <button
                       type="button"
                       onClick={() => setConnectSourceId(null)}
-                      className="rounded border border-[#D5DBE5] px-2 py-0.5 font-sans font-semibold text-[#111318] dark:border-[#2A3142] dark:text-white"
+                      className="rounded border border-[var(--k-border)] px-2 py-0.5 font-sans font-semibold text-[#111318] dark:border-[#2A3142] dark:text-white"
                     >
                       Cancel Link
                     </button>
@@ -1138,7 +1138,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
             </div>
 
             {/* Recent Runs Ledger */}
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+            <div className="rounded-xl border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface-muted)]">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-[#111318] dark:text-white">
                   Recent Execution Runs
@@ -1156,7 +1156,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                   {runHistory.slice(0, 4).map((run) => (
                     <div
                       key={run.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] px-3 py-2 text-xs dark:border-[#232938] dark:bg-[#161A23]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-3 py-2 text-xs dark:bg-[var(--k-surface-muted)]"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-[#111318] dark:text-white">
@@ -1196,7 +1196,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                       type="button"
                       onClick={() => handleDeleteNode(selectedNode.id)}
                       aria-label={`Remove ${selectedNode.label}`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E7EC] text-[#6B7280] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:border-[#2A3142] dark:text-[#9CA3AF]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--k-border)] text-[#6B7280] hover:border-[#FECACA] hover:bg-[#FEF2F2] hover:text-[#B91C1C] dark:border-[#2A3142] dark:text-[#9CA3AF]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1215,7 +1215,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                           ),
                         }))
                       }
-                      className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-sm text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                     />
                   </label>
 
@@ -1229,7 +1229,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                         onChange={(e) =>
                           updateActiveFlow((prev) => ({...prev, triggerInput: e.target.value}))
                         }
-                        className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                        className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       />
                     </label>
                   )}
@@ -1251,7 +1251,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                       <label className="block text-xs font-medium text-[#474D59] dark:text-[#CBD2DF]">
@@ -1271,7 +1271,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                     </>
@@ -1301,7 +1301,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }));
                           }}
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           {providers.length > 0 ? (
                             providers.map((p) => (
@@ -1329,7 +1329,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] p-2 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                     </>
@@ -1351,7 +1351,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                             ),
                           }))
                         }
-                        className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] p-2 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                        className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       />
                     </label>
                   )}
@@ -1380,7 +1380,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           <option value="min-length">Min character length</option>
                           <option value="contains">Contains phrase</option>
@@ -1405,7 +1405,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                     </>
@@ -1435,7 +1435,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           <option value="markdown-brief">Structured Markdown Brief</option>
                           <option value="bullet-lines">Normalize Bullet Lines</option>
@@ -1463,7 +1463,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                                 ),
                               }))
                             }
-                            className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                            className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                           />
                         </label>
                       )}
@@ -1488,19 +1488,19 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs font-mono text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                       <button
                         type="button"
                         disabled={webhookTesting}
                         onClick={() => void handleTestWebhook()}
-                        className="w-full rounded-lg border border-[#D5DBE5] bg-white px-3 py-1.5 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                        className="w-full rounded-lg border border-[var(--k-border)] bg-white px-3 py-1.5 text-xs font-semibold text-[#111318] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                       >
                         {webhookTesting ? 'Testing Webhook...' : 'Dry-Test Webhook & SSRF Guard'}
                       </button>
                       {webhookTestResult && (
-                        <p className="rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-2 font-mono text-[11px] text-[#474D59] dark:border-[#232938] dark:bg-[#0D1017] dark:text-[#CBD2DF]">
+                        <p className="rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-2 font-mono text-[11px] text-[#474D59] dark:bg-[#0D1017] dark:text-[#CBD2DF]">
                           {webhookTestResult}
                         </p>
                       )}
@@ -1531,7 +1531,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         >
                           <option value="vault">Second Brain Vault</option>
                           <option value="scratchpad">Pin to Scratchpad</option>
@@ -1554,7 +1554,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                               ),
                             }))
                           }
-                          className="mt-1 w-full rounded-lg border border-[#D5DBE5] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[#161A23] dark:text-white"
+                          className="mt-1 w-full rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#111318] dark:border-[#2A3142] dark:bg-[var(--k-surface-muted)] dark:text-white"
                         />
                       </label>
                     </>
@@ -1568,7 +1568,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
             </div>
 
             {/* Live Node Execution Trace */}
-            <div className="rounded-xl border border-[#E4E7EC] bg-white p-4 dark:border-[#1E2330] dark:bg-[#11141B]">
+            <div className="rounded-xl border border-[var(--k-border)] bg-white p-4 dark:bg-[var(--k-surface-muted)]">
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-[#111318] dark:text-white">
                   Live Node Output Trace
@@ -1590,7 +1590,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                       ]);
                       setStatusNotice('Pinned node trace to Scratchpad.');
                     }}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E4E7EC] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-[#CBD2DF]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[var(--k-border)] px-2 py-1 text-[11px] font-medium text-[#474D59] hover:bg-[#F3F4F6] dark:border-[#2A3142] dark:text-[#CBD2DF]"
                   >
                     <NotebookPen className="h-3 w-3" />
                     Pin Trace
@@ -1598,7 +1598,7 @@ export function FlowsModule({onNavigate}: AppModuleProps) {
                 )}
               </div>
 
-              <pre className="mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[#E4E7EC] bg-[#F8FAFC] p-3 font-mono text-xs leading-relaxed text-[#111318] dark:border-[#232938] dark:bg-[#0D1017] dark:text-[#E5E7EB]">
+              <pre className="mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--k-border)] bg-[#F8FAFC] p-3 font-mono text-xs leading-relaxed text-[#111318] dark:bg-[#0D1017] dark:text-[#E5E7EB]">
                 {selectedRuntime?.output
                   ? selectedRuntime.output
                   : 'Run the workflow to inspect live streaming or deterministic output for the selected node.'}

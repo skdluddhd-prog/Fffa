@@ -113,6 +113,30 @@ export interface DebateTurnItem {
   ok: boolean;
 }
 
+export interface AiMemoryItem {
+  id: string;
+  fact: string;
+  category: string;
+  sourceChatId?: string | null;
+  sourceChatTitle?: string | null;
+  importance: number;
+  pinned: boolean;
+  updatedAt: string;
+}
+
+export interface RecalledMemoryRef {
+  id: string;
+  fact: string;
+  category: string;
+}
+
+export interface ExecutionMetrics {
+  ttftMs: number;
+  totalMs: number;
+  thinkingUsed: string;
+  modelUsed: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -122,6 +146,9 @@ export interface ChatMessage {
   modelLabel?: string;
   attachment?: ChatAttachment;
   sources?: GroundingSource[];
+  thinkingText?: string;
+  recalledMemories?: RecalledMemoryRef[];
+  metrics?: ExecutionMetrics;
   kingPhase?: string;
   kingStatusMessage?: string;
   failovers?: FailoverEvent[];
@@ -133,7 +160,7 @@ export interface ChatMessage {
   isError?: boolean;
 }
 
-export type ThinkingPreset = 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH';
+export type ThinkingPreset = 'AUTO' | 'MINIMAL' | 'LOW' | 'MEDIUM' | 'HIGH' | 'XHIGH';
 
 export interface ChatSession {
   id: string;
@@ -144,6 +171,8 @@ export interface ChatSession {
   systemInstruction: string;
   thinkingLevel: ThinkingPreset;
   enableSearch: boolean;
+  useMemory: boolean;
+  verifyAccuracy: boolean;
   messages: ChatMessage[];
   updatedAt: string;
 }
