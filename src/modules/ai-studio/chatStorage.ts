@@ -10,7 +10,7 @@ import type {
 const SESSIONS_STORAGE_KEY = 'kestrel_ai_studio_sessions_v2';
 const ENSEMBLE_STORAGE_KEY = 'kestrel_ai_studio_ensemble_v1';
 
-const VALID_MODES = new Set<ExecutionMode>(['king', 'council', 'debate', 'single']);
+const VALID_MODES = new Set<ExecutionMode>(['swarm', 'king', 'council', 'debate', 'single']);
 const VALID_THINKING = new Set<ThinkingPreset>([
   'AUTO',
   'MINIMAL',
@@ -42,6 +42,8 @@ export function createEmptySession(
     enableSearch: false,
     useMemory: true,
     verifyAccuracy: false,
+    speedRace: false,
+    enableTools: true,
     messages: [],
     updatedAt: new Date().toISOString(),
   };
@@ -102,6 +104,8 @@ function normalizeSession(raw: unknown): ChatSession | null {
     enableSearch: Boolean(item.enableSearch),
     useMemory: typeof item.useMemory === 'boolean' ? item.useMemory : true,
     verifyAccuracy: Boolean(item.verifyAccuracy),
+    speedRace: Boolean(item.speedRace),
+    enableTools: typeof item.enableTools === 'boolean' ? item.enableTools : true,
     messages,
     updatedAt:
       typeof item.updatedAt === 'string' && item.updatedAt

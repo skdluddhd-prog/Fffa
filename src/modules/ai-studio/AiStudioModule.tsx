@@ -29,12 +29,19 @@ import {
   Brain,
   Pin,
   ShieldCheck,
+  Cpu,
+  Zap,
+  ClipboardList,
+  Terminal,
+  Clock,
 } from 'lucide-react';
 import type {AppModuleProps} from '@/src/core/types';
 import {useAuth} from '@/src/core/authContext';
 import type {
   AiMemoryItem,
   AiProviderSlot,
+  AutonomousMissionRecord,
+  BlackboardSnapshot,
   ChatAttachment,
   ChatMessage,
   ChatSession,
@@ -45,8 +52,17 @@ import type {
   ExecutionMode,
   FailoverEvent,
   GroundingSource,
+  KeyPoolSnapshot,
+  MissionCadence,
+  MissionRunReport,
+  OsToolDefinition,
+  OsToolName,
   RecalledMemoryRef,
   SpecialistTraceItem,
+  SwarmConsensusSummary,
+  SwarmCritiqueTrace,
+  SwarmTaskTrace,
+  SwarmToolTrace,
   ThinkingPreset,
 } from './types';
 import {
@@ -56,10 +72,21 @@ import {
   saveChatSessions,
   saveEnsembleConfig,
 } from './chatStorage';
+import {loadNotes, saveNotes} from '@/src/modules/scratchpad/notesStorage';
+import {loadVaultDocuments} from '@/src/modules/second-brain/vaultStorage';
 import {MessageRenderer} from './MessageRenderer';
 import {EnsembleManagerModal} from './EnsembleManagerModal';
+import {SwarmTraceCard} from '@/src/components/ai/SwarmTraceCard';
+import {BlackboardDrawer} from '@/src/components/ai/BlackboardDrawer';
+import {AutonomousMissionsDrawer} from '@/src/components/ai/AutonomousMissionsDrawer';
 
 const STARTER_PROMPTS: Array<{title: string; prompt: string; mode: ExecutionMode}> = [
+  {
+    title: 'Together Deep-Think Swarm',
+    prompt:
+      'Split across all AIs: architect a resilient multi-region payment ledger, audit security edge cases, and fuse one unified blueprint.',
+    mode: 'swarm',
+  },
   {
     title: 'King Orchestrated Architecture',
     prompt:
@@ -77,12 +104,6 @@ const STARTER_PROMPTS: Array<{title: string; prompt: string; mode: ExecutionMode
     prompt:
       'Compare SQLite vs PostgreSQL vs Firestore for a single-owner personal productivity workspace.',
     mode: 'council',
-  },
-  {
-    title: 'Direct Fast Reasoning',
-    prompt:
-      'Explain clean API proxy patterns in Express + TypeScript with concrete validation examples.',
-    mode: 'single',
   },
 ];
 
@@ -129,6 +150,7 @@ function voiceSettingsForPersona(persona?: string): {pitch: number; rate: number
 export function AiStudioModule({onNavigate}: AppModuleProps) {
   const {authenticated, loading: authLoading, lockedByPasskey, token, getAuthHeaders} = useAuth();
   const [providers, setProviders] = useState<AiProviderSlot[]>([]);
+  const [poolSnapshot, setPoolSnapshot] = useState<KeyPoolSnapshot | null>(null);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [providersError, setProvidersError] = useState<string | null>(null);
 
@@ -141,6 +163,16 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   const [ensembleConfig, setEnsembleConfig] = useState<EnsembleConfig>(() =>
     loadEnsembleConfig(),
   );
+  const [blackboardDrawerOpen, setBlackboardDrawerOpen] = useState(false);
+  const [blackboards, setBlackboards] = useState<BlackboardSnapshot[]>([]);
+  const [activeBoardId, setActiveBoardId] = useState<string | null>(null);
+  const [osTools, setOsTools] = useState<OsToolDefinition[]>([]);
+  const [missionsDrawerOpen, setMissionsDrawerOpen] = useState(false);
+  const [missions, setMissions] = useState<AutonomousMissionRecord[]>([]);
+  const [missionReports, setMissionReports] = useState<MissionRunReport[]>([]);
+  const [missionUnreadCount, setMissionUnreadCount] = useState(0);
+  const [activePoolKeys, setActivePoolKeys] = useState(0);
+  const [runningMissionId, setRunningMissionId] = useState<string | null>(null);
   const [quickKeyModalOpen, setQuickKeyModalOpen] = useState(false);
   const [quickKeyInput, setQuickKeyInput] = useState('');
   const [quickKeyBusy, setQuickKeyBusy] = useState(false);
@@ -388,6 +420,357 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
     }
   };
 
+  const fetchPoolSnapshot = async () => {
+    if (authLoading || (lockedByPasskey && !authenticated)) {
+      setPoolSnapshot(null);
+      return;
+    }
+    try {
+      const resp = await fetch('/api/ai/pool', {headers: getAuthHeaders()});
+      if (resp.ok) {
+        const pData = (await resp.json()) as {pool?: KeyPoolSnapshot};
+        setPoolSnapshot(pData.pool ?? null);
+      }
+    } catch {
+      // Non-fatal pool telemetry fetch
+    }
+  };
+
+  const upsertBlackboard = (board: BlackboardSnapshot) => {
+    setBlackboards((prev) => {
+      const filtered = prev.filter((b) => b.missionId !== board.missionId);
+      return [board, ...filtered].slice(0, 15);
+    });
+    setActiveBoardId(board.missionId);
+  };
+
+  const saveOsSideEffectNote = (note: {id: string; title: string; content: string}) => {
+    const existing = loadNotes();
+    if (
+      existing.some(
+        (n) => n.id === note.id || (n.title === note.title && n.content === note.content),
+      )
+    ) {
+      return;
+    }
+    const created = {
+      id: note.id || `note-swarm-${Date.now()}`,
+      title: note.title || 'Swarm Note',
+      content: note.content,
+      pinned: true,
+      updatedAt: new Date().toISOString(),
+    };
+    saveNotes([created, ...existing]);
+  };
+
+  const fetchBlackboards = async () => {
+    if (authLoading || (lockedByPasskey && !authenticated)) {
+      setBlackboards([]);
+      return;
+    }
+    try {
+      const resp = await fetch('/api/ai/blackboard', {headers: getAuthHeaders()});
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        boards?: BlackboardSnapshot[];
+        tools?: OsToolDefinition[];
+      };
+      if (Array.isArray(data.tools)) {
+        setOsTools(data.tools);
+      }
+      if (Array.isArray(data.boards)) {
+        setBlackboards(data.boards);
+        setActiveBoardId((curr) => {
+          if (curr && data.boards?.some((b) => b.missionId === curr)) return curr;
+          return data.boards?.[0]?.missionId ?? null;
+        });
+      }
+    } catch {
+      // Non-fatal blackboard fetch
+    }
+  };
+
+  const handleClearBlackboard = async (missionId?: string) => {
+    try {
+      const resp = await fetch('/api/ai/blackboard/clear', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify(missionId ? {missionId} : {}),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {boards?: BlackboardSnapshot[]};
+      const nextBoards = Array.isArray(data.boards) ? data.boards : [];
+      setBlackboards(nextBoards);
+      setActiveBoardId(nextBoards[0]?.missionId ?? null);
+    } catch {
+      // Ignore clear error cleanly
+    }
+  };
+
+  const handleRunOsTool = async (
+    tool: OsToolName,
+    input: string,
+  ): Promise<{ok: boolean; summary: string; output: string; durationMs: number}> => {
+    const resp = await fetch('/api/ai/tools/execute', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+      body: JSON.stringify({
+        tool,
+        input,
+        missionId: activeBoardId ?? undefined,
+        sessionId: activeSession.id,
+        sessionTitle: activeSession.title,
+        workspaceContext: {
+          notes: loadNotes(),
+          brainDocs: loadVaultDocuments(),
+        },
+      }),
+    });
+
+    const data = (await resp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      summary?: string;
+      output?: string;
+      durationMs?: number;
+      error?: string;
+      blackboard?: BlackboardSnapshot | null;
+      sideEffectNote?: {id: string; title: string; content: string};
+    };
+
+    if (!resp.ok) {
+      return {
+        ok: false,
+        summary: 'Execution failed',
+        output: data.error || `Tool request failed (${resp.status})`,
+        durationMs: 0,
+      };
+    }
+
+    if (data.blackboard) {
+      upsertBlackboard(data.blackboard);
+    }
+    if (data.sideEffectNote) {
+      saveOsSideEffectNote(data.sideEffectNote);
+    }
+    if (tool === 'save_memory') {
+      void fetchMemories();
+    }
+
+    return {
+      ok: Boolean(data.ok),
+      summary: data.summary ?? 'Executed',
+      output: data.output ?? '',
+      durationMs: typeof data.durationMs === 'number' ? data.durationMs : 0,
+    };
+  };
+
+  const applyMissionsPayload = (data: {
+    missions?: AutonomousMissionRecord[];
+    reports?: MissionRunReport[];
+    unreadCount?: number;
+    activePoolKeys?: number;
+  }) => {
+    if (Array.isArray(data.missions)) {
+      setMissions(data.missions);
+    }
+    if (Array.isArray(data.reports)) {
+      setMissionReports(data.reports);
+    }
+    if (typeof data.unreadCount === 'number') {
+      setMissionUnreadCount(data.unreadCount);
+    }
+    if (typeof data.activePoolKeys === 'number') {
+      setActivePoolKeys(data.activePoolKeys);
+    }
+  };
+
+  const fetchMissions = async () => {
+    if (authLoading || (lockedByPasskey && !authenticated)) {
+      setMissions([]);
+      setMissionReports([]);
+      setMissionUnreadCount(0);
+      return;
+    }
+    try {
+      const resp = await fetch('/api/ai/missions', {headers: getAuthHeaders()});
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      applyMissionsPayload(data);
+    } catch {
+      // Non-fatal missions fetch
+    }
+  };
+
+  const handleCreateMission = async (input: {
+    title: string;
+    goal: string;
+    cadence: MissionCadence;
+    enabled: boolean;
+    enableTools: boolean;
+    fastRace: boolean;
+    saveToScratchpad: boolean;
+  }): Promise<{ok: boolean; error?: string}> => {
+    try {
+      const resp = await fetch('/api/ai/missions', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify(input),
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      if (!resp.ok) {
+        return {ok: false, error: data.error || `Failed to create mission (${resp.status})`};
+      }
+      applyMissionsPayload(data);
+      return {ok: true};
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to reach mission service.',
+      };
+    }
+  };
+
+  const handleToggleMissionEnabled = async (mission: AutonomousMissionRecord) => {
+    try {
+      const resp = await fetch(`/api/ai/missions/${encodeURIComponent(mission.id)}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({enabled: !mission.enabled}),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      applyMissionsPayload(data);
+    } catch {
+      // Ignore toggle network failure cleanly
+    }
+  };
+
+  const handleChangeMissionCadence = async (
+    mission: AutonomousMissionRecord,
+    cadence: MissionCadence,
+  ) => {
+    try {
+      const resp = await fetch(`/api/ai/missions/${encodeURIComponent(mission.id)}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({
+          cadence,
+          enabled: cadence === 'manual' ? false : mission.enabled,
+        }),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      applyMissionsPayload(data);
+    } catch {
+      // Ignore cadence update failure cleanly
+    }
+  };
+
+  const handleDeleteMission = async (id: string) => {
+    try {
+      const resp = await fetch(`/api/ai/missions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      applyMissionsPayload(data);
+    } catch {
+      // Ignore delete error cleanly
+    }
+  };
+
+  const handleRunMissionNow = async (id: string) => {
+    if (runningMissionId) return;
+    setRunningMissionId(id);
+    try {
+      const resp = await fetch(`/api/ai/missions/${encodeURIComponent(id)}/run`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify({
+          sessionId: activeSession.id,
+          sessionTitle: activeSession.title,
+          workspaceContext: {
+            notes: loadNotes(),
+            brainDocs: loadVaultDocuments(),
+          },
+        }),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+        blackboard?: BlackboardSnapshot | null;
+        report?: MissionRunReport;
+      };
+      applyMissionsPayload(data);
+      if (data.blackboard) {
+        upsertBlackboard(data.blackboard);
+      }
+      if (data.report?.sideEffectNote) {
+        saveOsSideEffectNote(data.report.sideEffectNote);
+      }
+      void fetchBlackboards();
+    } finally {
+      setRunningMissionId(null);
+    }
+  };
+
+  const handleMarkMissionRead = async (reportId?: string) => {
+    try {
+      const resp = await fetch('/api/ai/missions/reports/read', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+        body: JSON.stringify(reportId ? {reportId} : {}),
+      });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        missions?: AutonomousMissionRecord[];
+        reports?: MissionRunReport[];
+        unreadCount?: number;
+        activePoolKeys?: number;
+      };
+      applyMissionsPayload(data);
+    } catch {
+      // Ignore read ack error cleanly
+    }
+  };
+
+  const handleInspectMissionBlackboard = (missionId: string) => {
+    setMissionsDrawerOpen(false);
+    void fetchBlackboards();
+    setActiveBoardId(missionId);
+    setBlackboardDrawerOpen(true);
+  };
+
   const fetchProviders = async (forceRefresh = false) => {
     if (authLoading) {
       setProvidersLoading(false);
@@ -408,6 +791,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
       const data = (await resp.json()) as {providers: AiProviderSlot[]};
       const loaded = data.providers ?? [];
       setProviders(loaded);
+      void fetchPoolSnapshot();
 
       const firstVerified = loaded.find((p) => p.verified) ?? loaded[0];
       if (firstVerified && firstVerified.models.length > 0) {
@@ -433,11 +817,25 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   useEffect(() => {
     void fetchProviders(false);
     void fetchMemories();
+    void fetchBlackboards();
+    void fetchMissions();
+
+    if (authLoading || (lockedByPasskey && !authenticated)) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void fetchMissions();
+      void fetchBlackboards();
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, [authLoading, authenticated, lockedByPasskey, token]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({behavior: 'smooth'});
   }, [activeSession.messages.length, isStreaming]);
+
+  const activeBlackboard =
+    blackboards.find((b) => b.missionId === activeBoardId) ?? blackboards[0] ?? null;
 
   const activeSlot =
     providers.find((p) => p.slotId === activeSession.slotId) ?? providers[0];
@@ -573,38 +971,42 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
     });
 
     const endpoint =
-      mode === 'king'
-        ? '/api/ai/orchestrate'
-        : mode === 'council'
-          ? '/api/ai/council'
-          : mode === 'debate'
-            ? '/api/ai/debate'
-            : '/api/ai/chat';
+      mode === 'swarm'
+        ? '/api/ai/swarm'
+        : mode === 'king'
+          ? '/api/ai/orchestrate'
+          : mode === 'council'
+            ? '/api/ai/council'
+            : mode === 'debate'
+              ? '/api/ai/debate'
+              : '/api/ai/chat';
 
     const requestBody =
-      mode === 'king'
+      mode === 'swarm'
         ? {
+            targets: ensembleConfig.councilTargets,
             kingTarget: ensembleConfig.kingTarget,
             fallbackTargets: ensembleConfig.fallbackTargets,
-            specialists: ensembleConfig.specialists.filter((s) => s.enabled),
             systemInstruction: targetSession.systemInstruction,
             thinkingLevel: targetSession.thinkingLevel,
             enableSearch: targetSession.enableSearch,
             useMemory: targetSession.useMemory,
             verifyAccuracy: targetSession.verifyAccuracy,
+            fastRace: Boolean(targetSession.speedRace),
+            enableTools: targetSession.enableTools !== false,
+            workspaceContext: {
+              notes: loadNotes(),
+              brainDocs: loadVaultDocuments(),
+            },
             sessionId: targetSession.id,
             sessionTitle: targetSession.title,
             messages: serializedMessages,
           }
-        : mode === 'council'
+        : mode === 'king'
           ? {
-              targets:
-                ensembleConfig.councilTargets.length > 0
-                  ? ensembleConfig.councilTargets
-                  : [ensembleConfig.kingTarget],
-              synthesizeWithKing: ensembleConfig.synthesizeCouncilWithKing,
               kingTarget: ensembleConfig.kingTarget,
               fallbackTargets: ensembleConfig.fallbackTargets,
+              specialists: ensembleConfig.specialists.filter((s) => s.enabled),
               systemInstruction: targetSession.systemInstruction,
               thinkingLevel: targetSession.thinkingLevel,
               enableSearch: targetSession.enableSearch,
@@ -614,9 +1016,13 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               sessionTitle: targetSession.title,
               messages: serializedMessages,
             }
-          : mode === 'debate'
+          : mode === 'council'
             ? {
-                debateConfig: ensembleConfig.debateConfig,
+                targets:
+                  ensembleConfig.councilTargets.length > 0
+                    ? ensembleConfig.councilTargets
+                    : [ensembleConfig.kingTarget],
+                synthesizeWithKing: ensembleConfig.synthesizeCouncilWithKing,
                 kingTarget: ensembleConfig.kingTarget,
                 fallbackTargets: ensembleConfig.fallbackTargets,
                 systemInstruction: targetSession.systemInstruction,
@@ -628,18 +1034,32 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 sessionTitle: targetSession.title,
                 messages: serializedMessages,
               }
-            : {
-                slotId: targetSession.slotId,
-                model: targetSession.model,
-                systemInstruction: targetSession.systemInstruction,
-                thinkingLevel: targetSession.thinkingLevel,
-                enableSearch: targetSession.enableSearch,
-                useMemory: targetSession.useMemory,
-                verifyAccuracy: targetSession.verifyAccuracy,
-                sessionId: targetSession.id,
-                sessionTitle: targetSession.title,
-                messages: serializedMessages,
-              };
+            : mode === 'debate'
+              ? {
+                  debateConfig: ensembleConfig.debateConfig,
+                  kingTarget: ensembleConfig.kingTarget,
+                  fallbackTargets: ensembleConfig.fallbackTargets,
+                  systemInstruction: targetSession.systemInstruction,
+                  thinkingLevel: targetSession.thinkingLevel,
+                  enableSearch: targetSession.enableSearch,
+                  useMemory: targetSession.useMemory,
+                  verifyAccuracy: targetSession.verifyAccuracy,
+                  sessionId: targetSession.id,
+                  sessionTitle: targetSession.title,
+                  messages: serializedMessages,
+                }
+              : {
+                  slotId: targetSession.slotId,
+                  model: targetSession.model,
+                  systemInstruction: targetSession.systemInstruction,
+                  thinkingLevel: targetSession.thinkingLevel,
+                  enableSearch: targetSession.enableSearch,
+                  useMemory: targetSession.useMemory,
+                  verifyAccuracy: targetSession.verifyAccuracy,
+                  sessionId: targetSession.id,
+                  sessionTitle: targetSession.title,
+                  messages: serializedMessages,
+                };
 
     let bufferedVerdictText = '';
 
@@ -704,6 +1124,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               ok?: boolean;
               usedKing?: {label?: string; model?: string; slotId?: string};
               usedJudge?: {label?: string; model?: string; slotId?: string};
+              usedSynthesizer?: {label?: string; model?: string; slotId?: string};
               failovers?: FailoverEvent[];
               result?: CouncilResultItem;
               turn?: DebateTurnItem;
@@ -713,6 +1134,26 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               thinkingUsed?: string;
               modelUsed?: string;
               metrics?: ExecutionMetrics;
+              pool?: KeyPoolSnapshot;
+              taskId?: string;
+              title?: string;
+              focus?: SwarmTaskTrace['focus'];
+              durationMs?: number;
+              criticSlotId?: string;
+              criticModel?: string;
+              criticLabel?: string;
+              critique?: string;
+              agreementScore?: number;
+              agreedPoints?: string[];
+              contestedPoints?: string[];
+              callId?: string;
+              tool?: OsToolName;
+              label?: string;
+              input?: string;
+              status?: 'running' | 'done' | 'error';
+              summary?: string;
+              blackboard?: BlackboardSnapshot;
+              note?: {id: string; title: string; content: string};
             };
 
             if (payload.type === 'delta' && payload.text) {
@@ -888,6 +1329,137 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   assistantMessageId,
                 );
               }
+            } else if (payload.type === 'swarm_pool' && payload.pool) {
+              setPoolSnapshot(payload.pool);
+            } else if (payload.type === 'swarm_status') {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmPhase: payload.phase,
+                swarmStatusMessage: payload.message,
+              }));
+            } else if (payload.type === 'swarm_task_start' && payload.taskId) {
+              const taskItem: SwarmTaskTrace = {
+                taskId: payload.taskId,
+                title: payload.title ?? 'Swarm Task',
+                focus: payload.focus ?? 'reasoning',
+                slotId: payload.slotId ?? '',
+                model: payload.model ?? '',
+                providerName: payload.providerName ?? payload.slotId ?? 'AI',
+                status: 'running',
+              };
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmTasks: [
+                  ...(m.swarmTasks ?? []).filter((t) => t.taskId !== taskItem.taskId),
+                  taskItem,
+                ],
+              }));
+            } else if (payload.type === 'swarm_task_done' && payload.taskId) {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmTasks: (m.swarmTasks ?? []).map((t) =>
+                  t.taskId === payload.taskId
+                    ? {
+                        ...t,
+                        title: payload.title ?? t.title,
+                        model: payload.model ?? t.model,
+                        status: payload.ok ? 'done' : 'error',
+                        output: payload.output,
+                        durationMs: payload.durationMs,
+                      }
+                    : t,
+                ),
+              }));
+            } else if (payload.type === 'swarm_critique_start' && payload.criticLabel) {
+              const cItem: SwarmCritiqueTrace = {
+                criticSlotId: payload.criticSlotId ?? '',
+                criticModel: payload.criticModel ?? '',
+                criticLabel: payload.criticLabel,
+                status: 'running',
+              };
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmCritiques: [...(m.swarmCritiques ?? []), cItem],
+              }));
+            } else if (payload.type === 'swarm_critique_done' && payload.criticLabel) {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmCritiques: (m.swarmCritiques ?? []).map((c) =>
+                  c.criticLabel === payload.criticLabel
+                    ? {
+                        ...c,
+                        criticModel: payload.criticModel ?? c.criticModel,
+                        status: payload.ok ? 'done' : 'error',
+                        critique: payload.critique,
+                        durationMs: payload.durationMs,
+                      }
+                    : c,
+                ),
+              }));
+            } else if (payload.type === 'swarm_tool_start' && payload.callId) {
+              const toolTrace: SwarmToolTrace = {
+                callId: payload.callId,
+                tool: payload.tool ?? 'search_knowledge',
+                label: payload.label ?? 'OS Tool',
+                input: payload.input ?? '',
+                status: 'running',
+              };
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmTools: [
+                  ...(m.swarmTools ?? []).filter((t) => t.callId !== toolTrace.callId),
+                  toolTrace,
+                ],
+              }));
+            } else if (payload.type === 'swarm_tool_done' && payload.callId) {
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmTools: (m.swarmTools ?? []).map((t) =>
+                  t.callId === payload.callId
+                    ? {
+                        ...t,
+                        label: payload.label ?? t.label,
+                        status: payload.status ?? 'done',
+                        summary: payload.summary,
+                        output: payload.output,
+                        durationMs: payload.durationMs,
+                      }
+                    : t,
+                ),
+              }));
+            } else if (payload.type === 'os_note_saved' && payload.note) {
+              saveOsSideEffectNote(payload.note);
+            } else if (payload.type === 'blackboard_update' && payload.blackboard) {
+              const snapshot = payload.blackboard;
+              upsertBlackboard(snapshot);
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                blackboard: snapshot,
+              }));
+            } else if (payload.type === 'swarm_consensus' && typeof payload.agreementScore === 'number') {
+              const consensus: SwarmConsensusSummary = {
+                agreementScore: payload.agreementScore,
+                agreedPoints: Array.isArray(payload.agreedPoints) ? payload.agreedPoints : [],
+                contestedPoints: Array.isArray(payload.contestedPoints) ? payload.contestedPoints : [],
+              };
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmConsensus: consensus,
+              }));
+            } else if (payload.type === 'swarm_complete') {
+              if (payload.pool) setPoolSnapshot(payload.pool);
+              if (payload.blackboard) upsertBlackboard(payload.blackboard);
+              updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
+                ...m,
+                swarmPhase: 'complete',
+                swarmStatusMessage: 'Together Deep-Think Complete',
+                modelLabel:
+                  payload.usedSynthesizer?.label ||
+                  payload.usedSynthesizer?.model ||
+                  m.modelLabel,
+                metrics: payload.metrics ?? m.metrics,
+                blackboard: payload.blackboard ?? m.blackboard,
+              }));
             } else if (payload.type === 'error' && payload.error) {
               updateAssistantMessage(targetSessionId, assistantMessageId, (m) => ({
                 ...m,
@@ -923,6 +1495,10 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
           void fetchMemories();
         }, 900);
       }
+      if (!controller.signal.aborted && mode === 'swarm') {
+        void fetchPoolSnapshot();
+        void fetchBlackboards();
+      }
     }
   };
 
@@ -940,7 +1516,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
       !attachment &&
       text.length >= 16 &&
       !/\s/.test(text) &&
-      /^(?:AIza|sk-|gsk_|xai-|pplx-|csk-|fw_|nvapi-)/i.test(text)
+      /^(?:AIza|sk-|gsk_|xai-|pplx-|csk-|fw_|nvapi-|hf_|sk-or-)/i.test(text)
     ) {
       setPromptInput('');
       const masked = `${text.slice(0, 4)}••••${text.slice(-4)}`;
@@ -1031,13 +1607,15 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
     };
 
     const assistantLabel =
-      targetMode === 'king'
-        ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
-        : targetMode === 'council'
-          ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
-          : targetMode === 'debate'
-            ? `Debate Panel (${enabledDebateSeats.length} seats)`
-            : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`;
+      targetMode === 'swarm'
+        ? `Together Swarm · ${poolSnapshot?.healthyKeys ?? Math.max(1, verifiedCount)} Pooled AI${(poolSnapshot?.healthyKeys ?? verifiedCount) === 1 ? '' : 's'}`
+        : targetMode === 'king'
+          ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
+          : targetMode === 'council'
+            ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
+            : targetMode === 'debate'
+              ? `Debate Panel (${enabledDebateSeats.length} seats)`
+              : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? activeSession.model}`;
 
     const assistantMsg: ChatMessage = {
       id: `msg-a-${Date.now() + 1}`,
@@ -1094,13 +1672,15 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
       mode: targetSession.mode,
       timestamp: new Date().toISOString(),
       modelLabel:
-        targetSession.mode === 'king'
-          ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
-          : targetSession.mode === 'council'
-            ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
-            : targetSession.mode === 'debate'
-              ? `Debate Panel (${enabledDebateSeats.length} seats)`
-              : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? targetSession.model}`,
+        targetSession.mode === 'swarm'
+          ? `Together Swarm · ${poolSnapshot?.healthyKeys ?? Math.max(1, verifiedCount)} Pooled AIs`
+          : targetSession.mode === 'king'
+            ? `King · ${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
+            : targetSession.mode === 'council'
+              ? `Multi-AI Council (${ensembleConfig.councilTargets.length} models)`
+              : targetSession.mode === 'debate'
+                ? `Debate Panel (${enabledDebateSeats.length} seats)`
+                : `${activeSlot?.providerName ?? 'AI'} · ${activeModelInfo?.label ?? targetSession.model}`,
     };
 
     updateSessions((prev) =>
@@ -1163,12 +1743,14 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
         ];
 
   const isGeminiSearchAvailable =
-    activeSession.mode === 'king'
-      ? ensembleConfig.kingTarget.slotId.startsWith('gemini')
-      : activeSession.mode === 'debate'
-        ? enabledDebateSeats.some((s) => s.slotId.startsWith('gemini')) ||
-          ensembleConfig.kingTarget.slotId.startsWith('gemini')
-        : activeSlot?.provider === 'gemini';
+    activeSession.mode === 'swarm'
+      ? providers.some((p) => p.provider === 'gemini' && p.configured)
+      : activeSession.mode === 'king'
+        ? ensembleConfig.kingTarget.slotId.startsWith('gemini')
+        : activeSession.mode === 'debate'
+          ? enabledDebateSeats.some((s) => s.slotId.startsWith('gemini')) ||
+            ensembleConfig.kingTarget.slotId.startsWith('gemini')
+          : activeSlot?.provider === 'gemini';
 
   const modalInitialTab =
     modalTabOverride ??
@@ -1181,15 +1763,53 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
   return (
     <div className="flex h-[calc(100dvh-9.25rem)] min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] shadow-xs lg:h-[calc(100vh-8.5rem)] lg:min-h-[600px]">
       {/* Studio Top Toolbar */}
-      <div className="flex flex-col gap-2.5 border-b border-[var(--k-border)] p-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center justify-between gap-2 lg:order-2 lg:shrink-0">
-          <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--k-border)] p-2.5 md:px-3">
+        {/* Execution Mode Segmented Switcher */}
+        <div
+          role="group"
+          aria-label="Execution mode"
+          className="grid w-full grid-cols-5 items-center gap-0.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-0.5 xl:inline-flex xl:w-auto"
+        >
+          {(
+            [
+              {id: 'swarm', label: 'Swarm Think', shortLabel: 'Swarm', icon: Cpu},
+              {id: 'king', label: 'King Mode', shortLabel: 'King', icon: Crown},
+              {id: 'council', label: 'Multi-AI', shortLabel: 'Multi', icon: Users},
+              {id: 'debate', label: 'Debate', shortLabel: 'Debate', icon: Scale},
+              {id: 'single', label: 'Single AI', shortLabel: 'Single', icon: Sparkles},
+            ] as const
+          ).map((modeOpt) => {
+            const Icon = modeOpt.icon;
+            const isSelected = activeSession.mode === modeOpt.id;
+            return (
+              <button
+                key={modeOpt.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => updateActiveSession({mode: modeOpt.id})}
+                style={isSelected ? {backgroundColor: 'var(--k-accent)'} : undefined}
+                className={`inline-flex min-h-[34px] items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 sm:gap-1 sm:px-1.5 sm:text-xs ${
+                  isSelected
+                    ? 'text-white shadow-xs'
+                    : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="hidden h-3.5 w-3.5 shrink-0 sm:block" aria-hidden="true" />
+                <span className="hidden sm:inline">{modeOpt.label}</span>
+                <span className="sm:hidden">{modeOpt.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex w-full flex-wrap items-center justify-between gap-1 xl:w-auto xl:flex-1 xl:flex-nowrap xl:justify-end">
+          <div className="flex min-w-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setShowHistory((prev) => !prev)}
               aria-pressed={showHistory}
               style={showHistory ? {backgroundColor: 'var(--k-accent)', borderColor: 'var(--k-accent)'} : undefined}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showHistory
                   ? 'text-white'
                   : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
@@ -1205,38 +1825,44 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 setModalTabOverride(null);
                 setEnsembleModalOpen(true);
               }}
-              className="inline-flex min-h-[40px] max-w-[140px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors dark:text-white sm:max-w-[200px] shrink-0"
+              className="inline-flex min-h-[36px] min-w-0 max-w-[116px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-1.5 py-1.5 text-xs font-medium text-[#111318] transition-colors dark:text-white sm:max-w-[122px] shrink-0"
             >
               {(
-                activeSession.mode === 'king'
-                  ? kingSlot?.verified
-                  : activeSession.mode === 'debate'
-                    ? debateReady
-                    : activeSlot?.verified
+                activeSession.mode === 'swarm'
+                  ? (poolSnapshot ? poolSnapshot.healthyKeys > 0 : verifiedCount > 0)
+                  : activeSession.mode === 'king'
+                    ? kingSlot?.verified
+                    : activeSession.mode === 'debate'
+                      ? debateReady
+                      : activeSlot?.verified
               ) ? (
                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#16A34A]" aria-hidden="true" />
               ) : (
                 <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#D97706]" aria-hidden="true" />
               )}
               <span className="truncate">
-                {activeSession.mode === 'king'
-                  ? `${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
-                  : activeSession.mode === 'council'
-                    ? `${ensembleConfig.councilTargets.length} AIs`
-                    : activeSession.mode === 'debate'
-                      ? `${enabledDebateSeats.length} Seats`
-                      : `${activeModelInfo?.label ?? activeSession.model}`}
+                {activeSession.mode === 'swarm'
+                  ? poolSnapshot && poolSnapshot.totalKeys > 0
+                    ? `Swarm · ${poolSnapshot.healthyKeys}/${poolSnapshot.totalKeys}`
+                    : 'Swarm · Keys'
+                  : activeSession.mode === 'king'
+                    ? `${ensembleConfig.kingTarget.label || ensembleConfig.kingTarget.model}`
+                    : activeSession.mode === 'council'
+                      ? `${ensembleConfig.councilTargets.length} AIs`
+                      : activeSession.mode === 'debate'
+                        ? `${enabledDebateSeats.length} Seats`
+                        : `${activeModelInfo?.label ?? activeSession.model}`}
               </span>
             </button>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1 xl:flex-nowrap shrink-0">
             {speechSupported && speakingMessageId && (
               <button
                 type="button"
                 onClick={stopSpeech}
                 aria-label="Stop voice playback"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-medium text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5] whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-1.5 py-1.5 text-xs font-medium text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#450A0A]/30 dark:text-[#FCA5A5] whitespace-nowrap shrink-0"
               >
                 <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Stop</span>
@@ -1251,7 +1877,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 setQuickKeyModalOpen(true);
               }}
               aria-label="Add AI key"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-semibold text-[var(--k-accent)] transition-colors hover:border-[var(--k-accent)] dark:text-[var(--k-accent)] whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-1.5 py-1.5 text-xs font-semibold text-[var(--k-accent)] transition-colors hover:border-[var(--k-accent)] dark:text-[var(--k-accent)] whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
               <span>Key</span>
@@ -1264,7 +1890,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 setMemoryModalOpen(true);
               }}
               aria-label="Open cross-chat memory vault"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-1.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
             >
               <Brain className="h-3.5 w-3.5 text-[var(--k-accent)]" aria-hidden="true" />
               <span className="hidden sm:inline">Memory</span>
@@ -1275,12 +1901,48 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
 
             <button
               type="button"
+              onClick={() => {
+                void fetchBlackboards();
+                setBlackboardDrawerOpen(true);
+              }}
+              aria-label="Open Shared Blackboard and OS Tools"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-1.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+            >
+              <ClipboardList className="h-3.5 w-3.5 text-[var(--k-accent)]" aria-hidden="true" />
+              <span className="hidden sm:inline">Board</span>
+              {activeBlackboard && activeBlackboard.counts.total > 0 && (
+                <span className="font-mono text-[11px] text-[#525866] dark:text-[#9CA3AF] tabular-nums">
+                  ({activeBlackboard.counts.total})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                void fetchMissions();
+                setMissionsDrawerOpen(true);
+              }}
+              aria-label="Open Autonomous Swarm Wakeups"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-1.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
+            >
+              <Clock className="h-3.5 w-3.5 text-[var(--k-accent)]" aria-hidden="true" />
+              <span className="hidden sm:inline">Auto</span>
+              {missionUnreadCount > 0 && (
+                <span className="font-mono text-[11px] font-semibold text-[var(--k-accent)] tabular-nums">
+                  ({missionUnreadCount})
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={handleNewChat}
               aria-label="New chat"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[var(--k-surface-muted)] dark:text-white whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface)] px-1.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[var(--k-surface-muted)] dark:text-white whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">New Chat</span>
+              <span className="hidden sm:inline">New</span>
             </button>
 
             <button
@@ -1289,7 +1951,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               aria-pressed={showSettings}
               aria-label="Models and configuration"
               style={showSettings ? {backgroundColor: 'var(--k-accent)', borderColor: 'var(--k-accent)'} : undefined}
-              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex min-h-[36px] items-center gap-1 rounded-xl border px-1.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                 showSettings
                   ? 'text-white'
                   : 'border-[var(--k-border)] bg-[var(--k-surface-muted)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8] dark:hover:text-white'
@@ -1299,42 +1961,6 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
               <span className="hidden sm:inline">Models</span>
             </button>
           </div>
-        </div>
-
-        {/* Execution Mode Segmented Switcher */}
-        <div
-          role="group"
-          aria-label="Execution mode"
-          className="grid w-full grid-cols-4 items-center gap-1 rounded-xl border border-[var(--k-border)] bg-[var(--k-surface-muted)] p-1 lg:order-1 lg:inline-flex lg:w-auto"
-        >
-          {(
-            [
-              {id: 'king', label: 'King Mode', shortLabel: 'King', icon: Crown},
-              {id: 'council', label: 'Multi-AI', shortLabel: 'Council', icon: Users},
-              {id: 'debate', label: 'Debate', shortLabel: 'Debate', icon: Scale},
-              {id: 'single', label: 'Single AI', shortLabel: 'Single', icon: Sparkles},
-            ] as const
-          ).map((modeOpt) => {
-            const Icon = modeOpt.icon;
-            const isSelected = activeSession.mode === modeOpt.id;
-            return (
-              <button
-                key={modeOpt.id}
-                type="button"
-                onClick={() => updateActiveSession({mode: modeOpt.id})}
-                style={isSelected ? {backgroundColor: 'var(--k-accent)'} : undefined}
-                className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  isSelected
-                    ? 'text-white shadow-xs'
-                    : 'text-[#525866] hover:text-[#111318] dark:text-[#9CA3AF] dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{modeOpt.label}</span>
-                <span className="sm:hidden">{modeOpt.shortLabel}</span>
-              </button>
-            );
-          })}
         </div>
       </div>
 
@@ -1410,21 +2036,43 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1 overflow-y-auto px-3.5 py-4 sm:px-6 md:px-8 md:py-6">
             {activeSession.messages.length === 0 ? (
-              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-start py-1 sm:justify-center sm:py-6">
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col justify-start py-1 sm:justify-center sm:py-4">
                 <p className="text-[11px] font-medium text-[var(--k-accent)] sm:text-xs">
-                  Universal Multi-AI Ensemble · {verifiedCount} Verified Provider
-                  {verifiedCount === 1 ? '' : 's'} · {memories.length} Shared Memories
+                  {activeSession.mode === 'swarm'
+                    ? `Together Deep-Think Mesh · ${poolSnapshot?.healthyKeys ?? verifiedCount} Pooled AI${(poolSnapshot?.healthyKeys ?? verifiedCount) === 1 ? '' : 's'} · ${memories.length} Shared Memories`
+                    : `Universal Multi-AI Ensemble · ${verifiedCount} Verified Provider${verifiedCount === 1 ? '' : 's'} · ${memories.length} Shared Memories`}
                 </p>
                 <h2
                   className="mt-1.5 font-display text-xl font-semibold tracking-tight text-[#111318] dark:text-white sm:mt-2 sm:text-2xl md:text-3xl"
                   style={{textWrap: 'balance'}}
                 >
-                  Run one model, broadcast to all AIs, debate across seats, or let your King orchestrate.
+                  {activeSession.mode === 'swarm'
+                    ? 'All connected AIs think together — split, cross-critique, and fuse one verified answer.'
+                    : 'Run one model, broadcast to all AIs, debate across seats, or let your King orchestrate.'}
                 </h2>
                 <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[#525866] dark:text-[#9CA3AF] sm:mt-2.5 sm:text-sm">
-                  Your designated <strong className="font-semibold text-[#111318] dark:text-white">King AI</strong>{' '}
-                  adaptive-thinks fast on simple questions and deep on complex ones, recalls context
-                  across chats, and switches automatically on quota limits.
+                  {activeSession.mode === 'swarm' ? (
+                    <>
+                      <strong className="font-semibold text-[#111318] dark:text-white">
+                        Together Swarm
+                      </strong>{' '}
+                      splits complex goals across your Infinite Key Pool, cross-critiques every
+                      draft, rotates around rate limits, and races fast answers when{' '}
+                      <strong className="font-semibold text-[#111318] dark:text-white">
+                        Fast Race
+                      </strong>{' '}
+                      is active.
+                    </>
+                  ) : (
+                    <>
+                      Your designated{' '}
+                      <strong className="font-semibold text-[#111318] dark:text-white">
+                        King AI
+                      </strong>{' '}
+                      adaptive-thinks fast on simple questions and deep on complex ones, recalls
+                      context across chats, and switches automatically on quota limits.
+                    </>
+                  )}
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -1881,9 +2529,36 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         </div>
                       )}
 
+                      {/* Together Deep-Think Swarm Trace */}
+                      {!isUser &&
+                        (msg.swarmStatusMessage ||
+                          (msg.swarmTasks && msg.swarmTasks.length > 0) ||
+                          (msg.swarmTools && msg.swarmTools.length > 0) ||
+                          msg.blackboard ||
+                          msg.swarmConsensus) && (
+                          <SwarmTraceCard
+                            phase={msg.swarmPhase}
+                            statusMessage={msg.swarmStatusMessage}
+                            tasks={msg.swarmTasks}
+                            critiques={msg.swarmCritiques}
+                            tools={msg.swarmTools}
+                            consensus={msg.swarmConsensus}
+                            blackboard={msg.blackboard}
+                            onOpenBlackboard={(b) => {
+                              if (b) upsertBlackboard(b);
+                              setBlackboardDrawerOpen(true);
+                            }}
+                          />
+                        )}
+
                       {/* Main / Synthesized Output */}
                       {msg.text ? (
                         <>
+                          {msg.mode === 'swarm' && (
+                            <p className="mb-2 text-xs font-semibold text-[var(--k-accent)]">
+                              Together Swarm · Golden Consensus
+                            </p>
+                          )}
                           {msg.councilResults && msg.councilResults.length > 0 && (
                             <p className="mb-2 text-xs font-semibold text-[#1E40AF] dark:text-[#60A5FA]">
                               King AI Master Synthesis
@@ -1899,7 +2574,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                         </>
                       ) : !msg.councilResults || msg.councilResults.length === 0 ? (
                         <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF]">
-                          {msg.debateStatusMessage ||
+                          {msg.swarmStatusMessage ||
+                            msg.debateStatusMessage ||
                             msg.kingStatusMessage ||
                             'Generating response...'}
                         </p>
@@ -1954,7 +2630,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 </div>
               )}
 
-              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-2.5 focus-within:border-[var(--k-accent)] sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-2 rounded-2xl border border-[var(--k-border)] bg-[var(--k-surface)] p-3 focus-within:border-[var(--k-accent)]">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1969,19 +2645,21 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   onChange={(e) => setPromptInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={
-                    activeSession.mode === 'king'
-                      ? 'Give a goal to your King AI orchestrator...'
-                      : activeSession.mode === 'council'
-                        ? `Send prompt to ${ensembleConfig.councilTargets.length} AIs simultaneously...`
-                        : activeSession.mode === 'debate'
-                          ? `Present a proposal or dilemma for the ${enabledDebateSeats.length}-seat AI debate...`
-                          : 'Ask anything, paste code, or attach an image/file...'
+                    activeSession.mode === 'swarm'
+                      ? 'Give a complex goal — all connected AIs will split, cross-critique & fuse the best answer...'
+                      : activeSession.mode === 'king'
+                        ? 'Give a goal to your King AI orchestrator...'
+                        : activeSession.mode === 'council'
+                          ? `Send prompt to ${ensembleConfig.councilTargets.length} AIs simultaneously...`
+                          : activeSession.mode === 'debate'
+                            ? `Present a proposal or dilemma for the ${enabledDebateSeats.length}-seat AI debate...`
+                            : 'Ask anything, paste code, or attach an image/file...'
                   }
-                  className="order-1 max-h-40 min-h-[48px] w-full resize-none bg-transparent px-1.5 py-1.5 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white sm:order-2 sm:min-h-[42px] sm:flex-1 sm:px-0 sm:py-2 sm:text-sm"
+                  className="max-h-40 min-h-[52px] w-full resize-none bg-transparent px-1 py-1 text-base text-[#111318] placeholder:text-[#8A94A6] focus:outline-none dark:text-white sm:text-sm"
                 />
 
-                <div className="order-2 flex items-center justify-between gap-2 sm:contents">
-                  <div className="flex flex-wrap items-center gap-1 sm:order-1">
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--k-border)]/60 pt-2">
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
@@ -2026,6 +2704,46 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                       <span>Deep Verify</span>
                     </button>
 
+                    {activeSession.mode === 'swarm' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActiveSession({speedRace: !activeSession.speedRace})
+                          }
+                          aria-pressed={Boolean(activeSession.speedRace)}
+                          title="Fast Race Mode: race fastest AIs simultaneously and stream the first clean winner"
+                          className={`inline-flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            activeSession.speedRace
+                              ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
+                              : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
+                          }`}
+                        >
+                          <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Fast Race</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActiveSession({
+                              enableTools: activeSession.enableTools === false,
+                            })
+                          }
+                          aria-pressed={activeSession.enableTools !== false}
+                          title="OS Tools & Shared Blackboard: search notes & memory, execute sandboxed JS, read URLs, and save notes"
+                          className={`inline-flex h-10 items-center gap-1 rounded-xl border px-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                            activeSession.enableTools !== false
+                              ? 'border-[var(--k-accent)] bg-[var(--k-accent-soft)] text-[var(--k-accent)]'
+                              : 'border-transparent text-[#525866] hover:bg-[var(--k-surface-muted)] dark:text-[#9CA3AF]'
+                          }`}
+                        >
+                          <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>OS Tools</span>
+                        </button>
+                      </>
+                    )}
+
                     {isGeminiSearchAvailable && (
                       <button
                         type="button"
@@ -2046,7 +2764,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                     )}
                   </div>
 
-                  <div className="sm:order-3">
+                  <div className="shrink-0">
                     {isStreaming ? (
                       <button
                         type="button"
@@ -2122,20 +2840,79 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 {ensembleConfig.specialists.filter((s) => s.enabled).length} specialists ·{' '}
                 {enabledDebateSeats.length} debate seats
               </p>
+              {poolSnapshot && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--k-border)] pt-2 text-[11px]">
+                  <span className="font-mono text-[#474D59] dark:text-[#B4BCC8] tabular-nums">
+                    {poolSnapshot.totalKeys === 0
+                      ? 'Pool: Standby (add keys to activate)'
+                      : `Pool: ${poolSnapshot.healthyKeys}/${poolSnapshot.totalKeys} healthy${
+                          poolSnapshot.avgLatencyMs ? ` · ${poolSnapshot.avgLatencyMs}ms` : ''
+                        }`}
+                  </span>
+                  {poolSnapshot.cooldownKeys > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void fetch('/api/ai/pool/reset', {
+                          method: 'POST',
+                          headers: {'Content-Type': 'application/json', ...getAuthHeaders()},
+                          body: JSON.stringify({}),
+                        }).then(() => fetchPoolSnapshot());
+                      }}
+                      className="font-medium text-[var(--k-accent)] hover:underline whitespace-nowrap"
+                    >
+                      Reset ({poolSnapshot.cooldownKeys})
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--k-border)] pt-2 text-[11px]">
+                <span className="font-mono text-[#474D59] dark:text-[#B4BCC8] tabular-nums">
+                  {activeBlackboard
+                    ? `Board: ${activeBlackboard.counts.total} entries`
+                    : 'Board: 7 OS tools ready'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetchBlackboards();
+                    setBlackboardDrawerOpen(true);
+                  }}
+                  className="font-medium text-[var(--k-accent)] hover:underline whitespace-nowrap"
+                >
+                  Open Board
+                </button>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--k-border)] pt-2 text-[11px]">
+                <span className="font-mono text-[#474D59] dark:text-[#B4BCC8] tabular-nums">
+                  {missions.filter((m) => m.enabled && m.cadence !== 'manual').length} auto-wake ·{' '}
+                  {missionUnreadCount} new
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void fetchMissions();
+                    setMissionsDrawerOpen(true);
+                  }}
+                  className="font-medium text-[var(--k-accent)] hover:underline whitespace-nowrap"
+                >
+                  Open Auto
+                </button>
+              </div>
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-2">
               <h3 className="font-display text-sm font-semibold text-[#111318] dark:text-white">
                 Providers &amp; Models
               </h3>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setModalTabOverride('providers');
                     setEnsembleModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2 py-1 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white"
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--k-border)] bg-[var(--k-surface-muted)] px-2 py-1 text-xs font-medium text-[#111318] hover:border-[var(--k-accent)] dark:text-white whitespace-nowrap shrink-0"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" />
                   <span>Add Key</span>
@@ -2144,7 +2921,7 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                   type="button"
                   onClick={() => void fetchProviders(true)}
                   disabled={providersLoading}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#1E40AF]/10 disabled:opacity-50 dark:text-[#60A5FA]"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#1E40AF] hover:bg-[#1E40AF]/10 disabled:opacity-50 dark:text-[#60A5FA] whitespace-nowrap shrink-0"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${providersLoading ? 'animate-spin' : ''}`}
@@ -2341,6 +3118,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   {availableThinkingOptions.map((opt) => {
                     const isSelected = activeSession.thinkingLevel === opt.value;
+                    const spanFull =
+                      opt.value === 'AUTO' && availableThinkingOptions.length % 2 === 1;
                     return (
                       <button
                         key={opt.value}
@@ -2355,6 +3134,8 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
                             : undefined
                         }
                         className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                          spanFull ? 'col-span-2' : ''
+                        } ${
                           isSelected
                             ? 'text-white'
                             : 'border-[var(--k-border)] bg-[var(--k-surface)] text-[#474D59] hover:text-[#111318] dark:text-[#B4BCC8]'
@@ -2653,6 +3434,34 @@ export function AiStudioModule({onNavigate}: AppModuleProps) {
           setModalTabOverride(null);
           onNavigate?.('security');
         }}
+      />
+
+      <BlackboardDrawer
+        open={blackboardDrawerOpen}
+        onClose={() => setBlackboardDrawerOpen(false)}
+        blackboard={activeBlackboard}
+        allBoards={blackboards}
+        tools={osTools}
+        onSelectBoard={(id) => setActiveBoardId(id)}
+        onClearBoard={handleClearBlackboard}
+        onRunTool={handleRunOsTool}
+      />
+
+      <AutonomousMissionsDrawer
+        open={missionsDrawerOpen}
+        onClose={() => setMissionsDrawerOpen(false)}
+        missions={missions}
+        reports={missionReports}
+        unreadCount={missionUnreadCount}
+        activePoolKeys={activePoolKeys}
+        runningMissionId={runningMissionId}
+        onCreateMission={handleCreateMission}
+        onToggleEnabled={handleToggleMissionEnabled}
+        onChangeCadence={handleChangeMissionCadence}
+        onDeleteMission={handleDeleteMission}
+        onRunMissionNow={handleRunMissionNow}
+        onMarkRead={handleMarkMissionRead}
+        onOpenBlackboardById={handleInspectMissionBlackboard}
       />
     </div>
   );

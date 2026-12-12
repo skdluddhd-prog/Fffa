@@ -15,6 +15,7 @@ import {researchRouter} from './server/research/researchRouter.ts';
 import {systemRouter} from './server/systemRouter.ts';
 import {voiceRouter} from './server/voice/voiceRouter.ts';
 import {attachLiveVoiceWebSocket} from './server/voice/liveSocketServer.ts';
+import {startAutonomousWakeupScheduler} from './server/swarm/autonomousMissions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,6 +60,7 @@ async function startServer() {
   app.use('/api/voice', voiceRouter);
 
   startOrchestratorRetryScheduler();
+  startAutonomousWakeupScheduler();
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');

@@ -1,0 +1,41 @@
+{
+  "missions": [
+    {
+      "id": "mission-workspace-digest",
+      "title": "Workspace Knowledge & Notes Digest",
+      "goal": "Search workspace Scratchpad notes, Second Brain documents, and Cross-Chat Memory for active architecture priorities and summarize next action items.",
+      "cadence": "1h",
+      "enabled": false,
+      "enableTools": true,
+      "fastRace": false,
+      "saveToScratchpad": true,
+      "status": "idle",
+      "runCount": 0,
+      "lastRunAt": null,
+      "nextRunAt": null,
+      "lastError": null,
+      "lastBlackboardId": null,
+      "createdAt": "2026-12-12T12:19:36.434Z",
+      "updatedAt": "2026-12-12T12:19:36.434Z"
+    },
+    {
+      "id": "mission-security-audit",
+      "title": "Multi-AI Security & Cost Audit",
+      "goal": "Split across pooled AIs to audit API failover resilience, memory storage limits, and operational edge cases across the workspace.",
+      "cadence": "24h",
+      "enabled": false,
+      "enableTools": true,
+      "fastRace": false,
+      "saveToScratchpad": false,
+      "status": "idle",
+      "runCount": 0,
+      "lastRunAt": null,
+      "nextRunAt": null,
+      "lastError": null,
+      "lastBlackboardId": null,
+      "createdAt": "2026-12-12T12:19:36.434Z",
+      "updatedAt": "2026-12-12T12:19:36.434Z"
+    }
+  ],
+  "reports": []
+}

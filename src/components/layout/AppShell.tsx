@@ -250,36 +250,36 @@ export function AppShell({
 
       {/* Bottom Desktop Background & Color Picker */}
       <div className="border-t border-[var(--k-border)] p-4">
-        <p className="text-[11px] font-semibold text-[#525866] dark:text-[#9CA3AF]">
-          Background Theme
-        </p>
-        <div className="mt-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2" role="group" aria-label="Workspace color palette">
-            {palettes.map((pal) => {
-              const selected = pal.id === paletteId;
-              return (
-                <button
-                  key={pal.id}
-                  type="button"
-                  title={pal.label}
-                  aria-label={`Select ${pal.label} background theme`}
-                  aria-pressed={selected}
-                  onClick={() => onSelectPalette(pal.id)}
-                  className={`relative inline-flex h-7 w-7 items-center justify-center rounded-full transition-transform ${
-                    selected
-                      ? 'scale-110 ring-2 ring-[#111318] ring-offset-2 ring-offset-[var(--k-surface)] dark:ring-white'
-                      : 'opacity-80 hover:scale-105 hover:opacity-100'
-                  }`}
-                  style={{backgroundColor: pal.swatchHex}}
-                >
-                  {selected && <Check className="h-3.5 w-3.5 text-white" aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-          <span className="font-mono text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold text-[#525866] dark:text-[#9CA3AF]">
+            Background Theme
+          </p>
+          <span className="font-mono text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums whitespace-nowrap shrink-0">
             {modules.length} apps
           </span>
+        </div>
+        <div className="mt-2.5 flex items-center gap-2" role="group" aria-label="Workspace color palette">
+          {palettes.map((pal) => {
+            const selected = pal.id === paletteId;
+            return (
+              <button
+                key={pal.id}
+                type="button"
+                title={pal.label}
+                aria-label={`Select ${pal.label} background theme`}
+                aria-pressed={selected}
+                onClick={() => onSelectPalette(pal.id)}
+                className={`relative inline-flex h-7 w-7 items-center justify-center rounded-full transition-transform ${
+                  selected
+                    ? 'scale-110 ring-2 ring-[#111318] ring-offset-2 ring-offset-[var(--k-surface)] dark:ring-white'
+                    : 'opacity-80 hover:scale-105 hover:opacity-100'
+                }`}
+                style={{backgroundColor: pal.swatchHex}}
+              >
+                {selected && <Check className="h-3.5 w-3.5 text-white" aria-hidden="true" />}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

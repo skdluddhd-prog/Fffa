@@ -5,6 +5,11 @@ import {
   formatProviderError,
   type ProviderSlotInternal,
 } from './aiProviders.ts';
+import {
+  markSlotError,
+  markSlotSuccess,
+  rankCandidateTargetsWithPool,
+} from './swarm/keyPool.ts';
 
 export interface IncomingAttachment {
   mimeType: string;
@@ -210,6 +215,36 @@ function extractGroundingSources(rawChunks: unknown): GroundingSource[] {
 }
 
 export async function runModelStream(params: {
+  slotId: string;
+  model: string;
+  messages: IncomingMessage[];
+  systemInstruction?: string;
+  thinkingLevel?: string;
+  enableSearch?: boolean;
+  verifyAccuracy?: boolean;
+  abortSignal?: AbortSignal;
+  onDelta: (chunk: string) => void;
+  onThinkingDelta?: (chunk: string) => void;
+}): Promise<{
+  text: string;
+  thinkingText: string;
+  sources: GroundingSource[];
+  metrics: ExecutionMetrics;
+}> {
+  const startedAt = Date.now();
+  try {
+    const res = await runModelStreamInner(params);
+    markSlotSuccess(params.slotId, res.metrics.totalMs || Date.now() - startedAt);
+    return res;
+  } catch (err) {
+    if (!params.abortSignal?.aborted) {
+      markSlotError(params.slotId, err);
+    }
+    throw err;
+  }
+}
+
+async function runModelStreamInner(params: {
   slotId: string;
   model: string;
   messages: IncomingMessage[];
@@ -690,29 +725,33 @@ export async function executeWithFailover(params: {
     throw new Error('No active API keys are configured. Add a key in AI Key Vault.');
   }
 
+  const rankedCandidates = rankCandidateTargetsWithPool(candidates, configuredSlots);
+
   const failovers: FailoverEvent[] = [];
   if (
-    candidates[0].slotId !== params.primaryTarget.slotId ||
-    candidates[0].model !== params.primaryTarget.model
+    rankedCandidates[0].slotId !== params.primaryTarget.slotId ||
+    rankedCandidates[0].model !== params.primaryTarget.model
   ) {
     const ev: FailoverEvent = {
       fromLabel:
         params.primaryTarget.label ||
         `${params.primaryTarget.slotId} (${params.primaryTarget.model})`,
       toLabel:
-        candidates[0].label || `${candidates[0].slotId} (${candidates[0].model})`,
-      reason: 'Primary King secret not configured',
+        rankedCandidates[0].label || `${rankedCandidates[0].slotId} (${rankedCandidates[0].model})`,
+      reason: findSlot(params.primaryTarget.slotId)
+        ? 'Primary key rotated via Infinite Pool cooldown'
+        : 'Primary King secret not configured',
     };
     failovers.push(ev);
     params.onFailover?.(ev);
   }
   let lastError: unknown = null;
 
-  for (let i = 0; i < candidates.length; i++) {
+  for (let i = 0; i < rankedCandidates.length; i++) {
     if (params.abortSignal?.aborted) {
       throw new Error('Execution aborted by client.');
     }
-    const target = candidates[i];
+    const target = rankedCandidates[i];
     const targetLabel = target.label || `${target.slotId} (${target.model})`;
     try {
       let buffered = '';
@@ -747,7 +786,7 @@ export async function executeWithFailover(params: {
       };
     } catch (err) {
       lastError = err;
-      const nextTarget = candidates[i + 1];
+      const nextTarget = rankedCandidates[i + 1];
       if (nextTarget) {
         const nextLabel = nextTarget.label || `${nextTarget.slotId} (${nextTarget.model})`;
         const event: FailoverEvent = {

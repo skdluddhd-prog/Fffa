@@ -25,7 +25,21 @@ import {
   type ModelTarget,
   type SpecialistTarget,
 } from './aiExecutor.ts';
-import {requireAuthIfEnrolled, requireStrictOwnerAuth} from './auth/authSession.ts';
+import {getPoolSnapshot, resetPoolCooldowns} from './swarm/keyPool.ts';
+import {clearBlackboards, createOrGetBlackboard, getBlackboardSnapshot, listBlackboards} from './swarm/blackboard.ts';
+import {OS_TOOL_CATALOG, executeOsTool, sanitizeOsToolName, type WorkspaceToolContext} from './swarm/osTools.ts';
+import {executeTogetherSwarm} from './swarm/swarmExecutor.ts';
+import {
+  createAutonomousMission,
+  deleteAutonomousMission,
+  getAutonomousMissionsSnapshot,
+  markMissionReportsRead,
+  runAutonomousMissionNow,
+  sanitizeMissionCadence,
+  sanitizeMissionCreate,
+  updateAutonomousMission,
+} from './swarm/autonomousMissions.ts';
+import {requireAuthIfEnrolled} from './auth/authSession.ts';
 import {
   addVaultProvider,
   buildMemoryPromptBlock,
@@ -240,6 +254,230 @@ aiRouter.post('/verify', requireAuthIfEnrolled, async (_req: Request, res: Respo
   res.json({providers: results});
 });
 
+aiRouter.get('/pool', requireAuthIfEnrolled, (_req: Request, res: Response) => {
+  const slots = collectConfiguredSlots();
+  res.json({pool: getPoolSnapshot(slots)});
+});
+
+aiRouter.post('/pool/reset', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const body = req.body as {slotId?: unknown};
+  const slotId = typeof body?.slotId === 'string' && body.slotId.trim() ? body.slotId.trim() : undefined;
+  resetPoolCooldowns(slotId);
+  const slots = collectConfiguredSlots();
+  res.json({pool: getPoolSnapshot(slots)});
+});
+
+function sanitizeWorkspaceContext(
+  raw: unknown,
+  sessionId?: string,
+  sessionTitle?: string,
+): WorkspaceToolContext {
+  const ctx: WorkspaceToolContext = {sessionId, sessionTitle};
+  if (!raw || typeof raw !== 'object') return ctx;
+  const obj = raw as Record<string, unknown>;
+  if (Array.isArray(obj.notes)) {
+    ctx.notes = obj.notes
+      .slice(0, 50)
+      .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+      .map((n, idx) => ({
+        id: typeof n.id === 'string' ? n.id.slice(0, 80) : `note-${idx}`,
+        title: typeof n.title === 'string' ? n.title.slice(0, 120) : 'Note',
+        content: typeof n.content === 'string' ? n.content.slice(0, 10_000) : '',
+      }))
+      .filter((n) => n.content.trim().length > 0);
+  }
+  if (Array.isArray(obj.brainDocs)) {
+    ctx.brainDocs = obj.brainDocs
+      .slice(0, 60)
+      .filter((d): d is Record<string, unknown> => Boolean(d && typeof d === 'object'))
+      .map((d, idx) => ({
+        id: typeof d.id === 'string' ? d.id.slice(0, 80) : `doc-${idx}`,
+        title: typeof d.title === 'string' ? d.title.slice(0, 120) : 'Document',
+        content: typeof d.content === 'string' ? d.content.slice(0, 14_000) : '',
+      }))
+      .filter((d) => d.content.trim().length > 0);
+  }
+  return ctx;
+}
+
+aiRouter.get('/blackboard', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const sessionId =
+    typeof req.query.sessionId === 'string' && req.query.sessionId.trim()
+      ? req.query.sessionId.trim()
+      : undefined;
+  res.json({
+    boards: listBlackboards(sessionId),
+    tools: OS_TOOL_CATALOG,
+  });
+});
+
+aiRouter.post('/blackboard/clear', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const body = req.body as {missionId?: unknown};
+  const missionId =
+    typeof body?.missionId === 'string' && body.missionId.trim()
+      ? body.missionId.trim()
+      : undefined;
+  const result = clearBlackboards(missionId);
+  res.json({
+    cleared: result.cleared,
+    boards: listBlackboards(),
+  });
+});
+
+aiRouter.post('/tools/execute', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const body = req.body as {
+    tool?: unknown;
+    input?: unknown;
+    missionId?: unknown;
+    sessionId?: unknown;
+    sessionTitle?: unknown;
+    workspaceContext?: unknown;
+  };
+  const tool = sanitizeOsToolName(body?.tool);
+  if (!tool) {
+    res.status(400).json({error: 'Unsupported OS tool specified.'});
+    return;
+  }
+  const input = typeof body?.input === 'string' ? body.input.trim().slice(0, 4000) : '';
+  if (!input) {
+    res.status(400).json({error: 'Tool input is required.'});
+    return;
+  }
+
+  const sessionId =
+    typeof body?.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined;
+  const sessionTitle =
+    typeof body?.sessionTitle === 'string' && body.sessionTitle.trim()
+      ? body.sessionTitle.trim()
+      : undefined;
+  const missionId =
+    typeof body?.missionId === 'string' && body.missionId.trim()
+      ? body.missionId.trim().slice(0, 64)
+      : 'workspace-workbench';
+
+  createOrGetBlackboard({
+    missionId,
+    goal: `Interactive OS Tool Workbench (${tool})`,
+    sessionId,
+  });
+
+  const result = await executeOsTool({
+    tool,
+    input,
+    missionId,
+    workspaceContext: sanitizeWorkspaceContext(body?.workspaceContext, sessionId, sessionTitle),
+  });
+
+  res.json({
+    ...result,
+    tool,
+    blackboard: getBlackboardSnapshot(missionId),
+  });
+});
+
+aiRouter.get('/missions', requireAuthIfEnrolled, (_req: Request, res: Response) => {
+  res.json(getAutonomousMissionsSnapshot());
+});
+
+aiRouter.post('/missions', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const parsed = sanitizeMissionCreate(req.body);
+  if (!parsed.ok) {
+    res.status(400).json({error: parsed.error});
+    return;
+  }
+  const mission = createAutonomousMission(parsed.value);
+  res.status(201).json({
+    mission,
+    ...getAutonomousMissionsSnapshot(),
+  });
+});
+
+aiRouter.patch('/missions/:id', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const body = req.body as {
+    title?: unknown;
+    goal?: unknown;
+    cadence?: unknown;
+    enabled?: unknown;
+    enableTools?: unknown;
+    fastRace?: unknown;
+    saveToScratchpad?: unknown;
+  };
+  const updated = updateAutonomousMission(id, {
+    title: typeof body?.title === 'string' ? body.title : undefined,
+    goal: typeof body?.goal === 'string' ? body.goal : undefined,
+    cadence: body?.cadence !== undefined ? sanitizeMissionCadence(body.cadence) : undefined,
+    enabled: typeof body?.enabled === 'boolean' ? body.enabled : undefined,
+    enableTools: typeof body?.enableTools === 'boolean' ? body.enableTools : undefined,
+    fastRace: typeof body?.fastRace === 'boolean' ? body.fastRace : undefined,
+    saveToScratchpad:
+      typeof body?.saveToScratchpad === 'boolean' ? body.saveToScratchpad : undefined,
+  });
+  if (!updated) {
+    res.status(404).json({error: 'Autonomous mission not found.'});
+    return;
+  }
+  res.json({
+    mission: updated,
+    ...getAutonomousMissionsSnapshot(),
+  });
+});
+
+aiRouter.delete('/missions/:id', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const removed = deleteAutonomousMission(id);
+  if (!removed) {
+    res.status(404).json({error: 'Autonomous mission not found.'});
+    return;
+  }
+  res.json({
+    deleted: true,
+    ...getAutonomousMissionsSnapshot(),
+  });
+});
+
+aiRouter.post('/missions/reports/read', requireAuthIfEnrolled, (req: Request, res: Response) => {
+  const body = req.body as {reportId?: unknown};
+  const reportId =
+    typeof body?.reportId === 'string' && body.reportId.trim()
+      ? body.reportId.trim()
+      : undefined;
+  const readRes = markMissionReportsRead(reportId);
+  res.json({
+    ...readRes,
+    ...getAutonomousMissionsSnapshot(),
+  });
+});
+
+aiRouter.post('/missions/:id/run', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const body = req.body as {
+    sessionId?: unknown;
+    sessionTitle?: unknown;
+    workspaceContext?: unknown;
+  };
+  const sessionId =
+    typeof body?.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : undefined;
+  const sessionTitle =
+    typeof body?.sessionTitle === 'string' && body.sessionTitle.trim()
+      ? body.sessionTitle.trim()
+      : undefined;
+
+  try {
+    const out = await runAutonomousMissionNow({
+      missionId: id,
+      workspaceContext: sanitizeWorkspaceContext(body?.workspaceContext, sessionId, sessionTitle),
+    });
+    res.json({
+      ...out,
+      ...getAutonomousMissionsSnapshot(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Mission run failed.';
+    res.status(msg.includes('not found') ? 404 : 400).json({error: msg});
+  }
+});
+
 aiRouter.get('/vault/presets', (_req: Request, res: Response) => {
   res.json({presets: PROVIDER_PRESETS});
 });
@@ -248,7 +486,7 @@ aiRouter.get('/vault', requireAuthIfEnrolled, (_req: Request, res: Response) => 
   res.json({keys: listVaultProvidersPublic()});
 });
 
-aiRouter.post('/vault/detect', requireStrictOwnerAuth, (req: Request, res: Response) => {
+aiRouter.post('/vault/detect', requireAuthIfEnrolled, (req: Request, res: Response) => {
   const body = req.body as {apiKey?: unknown; baseUrl?: unknown};
   const rawKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
   const rawUrl = typeof body?.baseUrl === 'string' ? body.baseUrl.trim() : '';
@@ -260,7 +498,7 @@ aiRouter.post('/vault/detect', requireStrictOwnerAuth, (req: Request, res: Respo
   res.json({detected});
 });
 
-aiRouter.post('/vault', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+aiRouter.post('/vault', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const body = req.body as {
     presetId?: unknown;
     providerKind?: unknown;
@@ -271,8 +509,18 @@ aiRouter.post('/vault', requireStrictOwnerAuth, async (req: Request, res: Respon
     customModels?: unknown;
   };
 
-  const rawKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
-  if (!isRealSecret(rawKey) || rawKey.length < 6 || rawKey.length > 500) {
+  const rawKeyText = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
+  if (!rawKeyText) {
+    res.status(400).json({error: 'Valid API key is required.'});
+    return;
+  }
+
+  const candidateKeys = rawKeyText
+    .split(/[\r\n,;]+/)
+    .map((k) => k.trim())
+    .filter((k) => isRealSecret(k) && k.length >= 6 && k.length <= 500);
+
+  if (candidateKeys.length === 0) {
     res.status(400).json({error: 'Valid API key (6-500 characters) is required.'});
     return;
   }
@@ -307,81 +555,105 @@ aiRouter.post('/vault', requireStrictOwnerAuth, async (req: Request, res: Respon
     }
   }
 
-  const resolved = await resolveAndProbeApiKey({
-    apiKey: rawKey,
-    presetId: requestedPresetId,
-    providerKind: explicitKind,
-    providerName: typeof body?.providerName === 'string' ? body.providerName.trim() : undefined,
-    baseUrl: customUrl || undefined,
-  });
+  const addedEntries: ReturnType<typeof listVaultProvidersPublic> = [];
+  let lastVerification: ProviderSlotPublic | null = null;
+  let lastDetectedBy = '';
 
-  if (resolved.provider === 'openai-compatible' && !resolved.baseUrl) {
-    res.status(400).json({
-      error: 'An HTTPS Base URL is required for Custom OpenAI-Compatible providers.',
-    });
+  for (const rawKey of candidateKeys) {
+    try {
+      const resolved = await resolveAndProbeApiKey({
+        apiKey: rawKey,
+        presetId: requestedPresetId,
+        providerKind: explicitKind,
+        providerName: typeof body?.providerName === 'string' ? body.providerName.trim() : undefined,
+        baseUrl: customUrl || undefined,
+      });
+
+      if (resolved.provider === 'openai-compatible' && !resolved.baseUrl) {
+        if (candidateKeys.length === 1) {
+          res.status(400).json({
+            error: 'An HTTPS Base URL is required for Custom OpenAI-Compatible providers.',
+          });
+          return;
+        }
+        continue;
+      }
+
+      const existingCount = listVaultProvidersPublic().filter(
+        (k) => k.presetId === resolved.presetId && k.providerName === resolved.providerName,
+      ).length;
+      const label =
+        typeof body?.label === 'string' && body.label.trim() && candidateKeys.length === 1
+          ? body.label.trim().slice(0, 80)
+          : existingCount === 0
+            ? `${resolved.providerName} (Vault)`
+            : `${resolved.providerName} #${existingCount + 1}`;
+
+      const customSeeds = parseCustomModelSeeds(body?.customModels);
+      const initialModels = mergeSeedModels(customSeeds, resolved.defaultModels);
+
+      const created = await addVaultProvider({
+        presetId: resolved.presetId,
+        provider: resolved.provider,
+        providerName: resolved.providerName,
+        label,
+        baseUrl: resolved.baseUrl,
+        defaultModels: initialModels,
+        apiKey: rawKey,
+      });
+
+      const verified = resolved.verification
+        ? {
+            ok: resolved.verification.verified,
+            statusMessage: resolved.verification.statusMessage,
+            verification: resolved.verification,
+          }
+        : await verifyVaultRecordLive(created, rawKey);
+
+      const discoveredModels =
+        verified.verification.models.length > 0
+          ? mergeSeedModels(customSeeds, verified.verification.models)
+          : initialModels;
+
+      await updateVaultProvider(created.id, {
+        defaultModels: discoveredModels,
+        lastVerifiedOk: verified.ok,
+        lastStatusMessage: verified.ok
+          ? `Ready (${resolved.detectedBy}) · ${discoveredModels.length} model${discoveredModels.length === 1 ? '' : 's'}`
+          : `${verified.statusMessage} (${resolved.detectedBy})`,
+      });
+
+      lastVerification = verified.verification;
+      lastDetectedBy = resolved.detectedBy;
+      const updatedPublic = listVaultProvidersPublic().find((k) => k.id === created.id);
+      if (updatedPublic) addedEntries.push(updatedPublic);
+    } catch (err) {
+      if (candidateKeys.length === 1) {
+        res.status(500).json({
+          error: err instanceof Error ? err.message : 'Failed to store AI key in vault.',
+        });
+        return;
+      }
+    }
+  }
+
+  invalidateProviderVerificationCache();
+
+  if (addedEntries.length === 0) {
+    res.status(400).json({error: 'No valid AI keys could be saved.'});
     return;
   }
 
-  const existingCount = listVaultProvidersPublic().filter(
-    (k) => k.presetId === resolved.presetId && k.providerName === resolved.providerName,
-  ).length;
-  const label =
-    typeof body?.label === 'string' && body.label.trim()
-      ? body.label.trim().slice(0, 80)
-      : existingCount === 0
-        ? `${resolved.providerName} (Vault)`
-        : `${resolved.providerName} #${existingCount + 1}`;
-
-  const customSeeds = parseCustomModelSeeds(body?.customModels);
-  const initialModels = mergeSeedModels(customSeeds, resolved.defaultModels);
-
-  try {
-    const created = await addVaultProvider({
-      presetId: resolved.presetId,
-      provider: resolved.provider,
-      providerName: resolved.providerName,
-      label,
-      baseUrl: resolved.baseUrl,
-      defaultModels: initialModels,
-      apiKey: rawKey,
-    });
-
-    const verified = resolved.verification
-      ? {
-          ok: resolved.verification.verified,
-          statusMessage: resolved.verification.statusMessage,
-          verification: resolved.verification,
-        }
-      : await verifyVaultRecordLive(created, rawKey);
-
-    const discoveredModels =
-      verified.verification.models.length > 0
-        ? mergeSeedModels(customSeeds, verified.verification.models)
-        : initialModels;
-
-    await updateVaultProvider(created.id, {
-      defaultModels: discoveredModels,
-      lastVerifiedOk: verified.ok,
-      lastStatusMessage: verified.ok
-        ? `Ready (${resolved.detectedBy}) · ${discoveredModels.length} model${discoveredModels.length === 1 ? '' : 's'}`
-        : `${verified.statusMessage} (${resolved.detectedBy})`,
-    });
-    invalidateProviderVerificationCache();
-
-    const updatedPublic = listVaultProvidersPublic().find((k) => k.id === created.id);
-    res.status(201).json({
-      entry: updatedPublic,
-      verification: verified.verification,
-      detectedBy: resolved.detectedBy,
-    });
-  } catch (err) {
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'Failed to store AI key in vault.',
-    });
-  }
+  res.status(201).json({
+    entry: addedEntries[addedEntries.length - 1],
+    entries: addedEntries,
+    addedCount: addedEntries.length,
+    verification: lastVerification,
+    detectedBy: lastDetectedBy,
+  });
 });
 
-aiRouter.patch('/vault/:id', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+aiRouter.patch('/vault/:id', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
   const existing = getVaultRecordById(id);
   if (!existing) {
@@ -459,7 +731,7 @@ aiRouter.patch('/vault/:id', requireStrictOwnerAuth, async (req: Request, res: R
   res.json({entry, verification});
 });
 
-aiRouter.post('/vault/:id/verify', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+aiRouter.post('/vault/:id/verify', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
   const existing = getVaultRecordById(id);
   if (!existing) {
@@ -484,7 +756,7 @@ aiRouter.post('/vault/:id/verify', requireStrictOwnerAuth, async (req: Request, 
   res.json({entry, verification: verified.verification});
 });
 
-aiRouter.delete('/vault/:id', requireStrictOwnerAuth, async (req: Request, res: Response) => {
+aiRouter.delete('/vault/:id', requireAuthIfEnrolled, async (req: Request, res: Response) => {
   const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
   const deleted = await deleteVaultProvider(id);
   if (!deleted) {
@@ -1041,6 +1313,86 @@ aiRouter.post('/debate', requireAuthIfEnrolled, async (req: Request, res: Respon
       thinkingLevel: body.thinkingLevel,
       enableSearch: body.enableSearch,
       verifyAccuracy: body.verifyAccuracy,
+      abortSignal,
+      emit: sendEvent,
+    });
+
+    sendEvent({type: 'done'});
+    res.end();
+
+    if (!abortSignal.aborted) {
+      scheduleBackgroundMemoryExtraction({
+        enabled: body.useMemory !== false,
+        messages,
+        assistantText: out.finalText,
+        sessionId: body.sessionId,
+        sessionTitle: body.sessionTitle,
+        slotId: body.kingTarget?.slotId,
+      });
+    }
+  } catch (error) {
+    sendEvent({type: 'error', error: formatProviderError(error)});
+    res.end();
+  }
+});
+
+aiRouter.post('/swarm', requireAuthIfEnrolled, async (req: Request, res: Response) => {
+  const body = req.body as {
+    targets?: ModelTarget[];
+    kingTarget?: ModelTarget;
+    fallbackTargets?: ModelTarget[];
+    systemInstruction?: string;
+    thinkingLevel?: string;
+    enableSearch?: boolean;
+    verifyAccuracy?: boolean;
+    useMemory?: boolean;
+    fastRace?: boolean;
+    enableTools?: boolean;
+    workspaceContext?: unknown;
+    sessionId?: string;
+    sessionTitle?: string;
+    messages?: unknown;
+  };
+
+  const messages = sanitizeMessages(body?.messages);
+  if (!messages) {
+    res.status(400).json({error: 'Valid non-empty messages array is required.'});
+    return;
+  }
+
+  const {sendEvent, abortSignal} = initSse(res);
+
+  try {
+    const {systemInstruction, memoriesUsed} = composeSystemWithMemory({
+      baseSystem: body.systemInstruction,
+      messages,
+      useMemory: body.useMemory,
+      sessionId: body.sessionId,
+    });
+    if (memoriesUsed.length > 0) {
+      sendEvent({
+        type: 'memory_context',
+        count: memoriesUsed.length,
+        memories: memoriesUsed.map((m) => ({id: m.id, fact: m.fact, category: m.category})),
+      });
+    }
+
+    const out = await executeTogetherSwarm({
+      explicitTargets: Array.isArray(body.targets) ? body.targets.slice(0, 12) : undefined,
+      kingTarget: body.kingTarget,
+      fallbackTargets: Array.isArray(body.fallbackTargets) ? body.fallbackTargets.slice(0, 12) : [],
+      messages,
+      systemInstruction,
+      thinkingLevel: body.thinkingLevel,
+      enableSearch: body.enableSearch,
+      verifyAccuracy: body.verifyAccuracy,
+      fastRace: Boolean(body.fastRace),
+      enableTools: body.enableTools !== false,
+      workspaceContext: sanitizeWorkspaceContext(
+        body.workspaceContext,
+        body.sessionId,
+        body.sessionTitle,
+      ),
       abortSignal,
       emit: sendEvent,
     });
